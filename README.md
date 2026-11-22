@@ -1,5 +1,7 @@
 # Astro Sync
 
+Astro Sync is part of [PlanAstro](https://www.planastro.space/), a complete astrophotography solution: plan your night, drive your telescope and mount from your smartphone with plate solving, then process and share your images.
+
 Astro Sync is the desktop companion of
 [Astro Portal](https://github.com/sqound/astro-portal) and of the PlanAstro
 application. When you ask it to, it reads the folders where your acquisition
