@@ -168,20 +168,20 @@ test("the full band writes the target, the night, the time and the mark", () => 
   assert.ok(words.includes("M45 · Nuit du 24 octobre 2026"));
   assert.ok(words.some((w) => String(w).includes("3 h 35 min")));
   assert.ok(words.includes("Astro Sync"));
-  assert.ok(words.includes("planastro.space"));
+  assert.ok(words.includes("omnastro.space"));
 });
 
 test("the data without the mark leaves the mark out, the mark alone leaves the data out", () => {
   const dataOnly = draw(1080, 1620, { data: true, mark: false })
     .calls.filter((c) => c.op === "fillText")
     .map((c) => c.args[0]);
-  assert.ok(!dataOnly.includes("planastro.space"));
+  assert.ok(!dataOnly.includes("omnastro.space"));
   assert.ok(dataOnly.includes("Les Pléiades"));
   const markOnly = draw(1080, 1620, { data: false, mark: true });
   const words = markOnly.calls
     .filter((c) => c.op === "fillText")
     .map((c) => c.args[0]);
-  assert.deepEqual(words, ["Astro Sync", "planastro.space"]);
+  assert.deepEqual(words, ["Astro Sync", "omnastro.space"]);
   assert.equal(markOnly.layout.kind, "strip");
 });
 

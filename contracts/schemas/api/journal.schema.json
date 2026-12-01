@@ -74,14 +74,22 @@
       "type": "object",
       "required": ["filter", "exposureSeconds", "gain", "frameCount"],
       "properties": {
-        "filter": { "type": ["string", "null"], "maxLength": 40 },
+        "filter": {
+          "type": ["string", "null"],
+          "maxLength": 40
+        },
         "exposureSeconds": {
           "type": ["number", "null"],
           "exclusiveMinimum": 0,
           "maximum": 86400
         },
-        "gain": { "type": ["integer", "null"] },
-        "frameCount": { "type": ["integer", "null"], "minimum": 0 }
+        "gain": {
+          "type": ["integer", "null"]
+        },
+        "frameCount": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        }
       },
       "additionalProperties": false
     },
@@ -198,12 +206,20 @@
               "type": "object",
               "required": ["start", "end"],
               "properties": {
-                "start": { "type": "string", "format": "date-time" },
-                "end": { "type": "string", "format": "date-time" }
+                "start": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "end": {
+                  "type": "string",
+                  "format": "date-time"
+                }
               },
               "additionalProperties": false
             },
-            { "type": "null" }
+            {
+              "type": "null"
+            }
           ]
         },
         "plannedSlot": {
@@ -213,12 +229,20 @@
               "type": "object",
               "required": ["start", "end"],
               "properties": {
-                "start": { "type": "string", "format": "date-time" },
-                "end": { "type": "string", "format": "date-time" }
+                "start": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "end": {
+                  "type": "string",
+                  "format": "date-time"
+                }
               },
               "additionalProperties": false
             },
-            { "type": "null" }
+            {
+              "type": "null"
+            }
           ]
         },
         "exposureSeconds": {
@@ -246,7 +270,9 @@
               "type": "array",
               "minItems": 1,
               "maxItems": 8,
-              "items": { "$ref": "#/$defs/acquisitionFigure" }
+              "items": {
+                "$ref": "#/$defs/acquisitionFigure"
+              }
             }
           },
           "additionalProperties": false
@@ -256,11 +282,16 @@
           "type": "object",
           "required": ["source", "lines"],
           "properties": {
-            "source": { "type": "string", "enum": ["astro-sync", "declared"] },
+            "source": {
+              "type": "string",
+              "enum": ["astro-sync", "declared"]
+            },
             "lines": {
               "type": "array",
               "minItems": 1,
-              "items": { "$ref": "#/$defs/acquisitionFigure" }
+              "items": {
+                "$ref": "#/$defs/acquisitionFigure"
+              }
             }
           },
           "additionalProperties": false
@@ -288,6 +319,15 @@
               }
             }
           ]
+        },
+        "redo": {
+          "description": "Additive: the person marked this target « À refaire » at the debriefing. Present only when true; an older reader ignores it.",
+          "type": "boolean"
+        },
+        "redoReason": {
+          "description": "Additive: the short reason given with `redo`, or null.",
+          "type": ["string", "null"],
+          "maxLength": 120
         }
       },
       "additionalProperties": false
@@ -433,6 +473,81 @@
         "guidedEvening": {
           "description": "Additive: `true` only for the session of a guided evening, whose plan (`planId`, `planName`: the evening's title) is the phone's internal plan (`payload.guidedEvening`). Such a line is shown « Soirée guidée · {planName} », not as the line of a plan: it promised nothing (`plannedSeconds` is `null`, no planned target), it is never `to_debrief` (its `state` is `no_plan`) and never invites to a debriefing. Absent for every other line.",
           "type": "boolean"
+        },
+        "digest": {
+          "description": "Additive, only with `?include=digest`: a small summary of the night computed by the service from its events, its note and its debriefing, so that a card of the list can say how the night went on every surface: the sky it went through (`clear`, `hazy`, `cloudy`, in order, a state said again is not a change, each with the instant it was first said), the pauses (count and whole minutes), the incidents, the note abbreviated, and the targets marked « À refaire ». Absent for a night that cannot be read, a night to debrief and a night with nothing to say.",
+          "type": "object",
+          "properties": {
+            "sky": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["state", "at"],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": ["clear", "hazy", "cloudy"]
+                  },
+                  "at": {
+                    "$ref": "#/$defs/timestamp"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "pauseCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pausedMinutes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "incidentCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "note": {
+              "type": ["string", "null"],
+              "maxLength": 160,
+              "description": "The night's own note, else the last note said on the whole night, cut at 160 characters (an ellipsis closes a cut one)."
+            },
+            "redo": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["targetId", "label", "reason"],
+                "properties": {
+                  "targetId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": ["string", "null"],
+                    "maxLength": 120
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "sky",
+            "pauseCount",
+            "pausedMinutes",
+            "incidentCount",
+            "note",
+            "redo"
+          ],
+          "additionalProperties": false
+        },
+        "imageCount": {
+          "description": "Additive: how many photos and sketches the night holds (`GET /v1/sessions/{id}/images`), for the small mark of the Journal's card. Present on the line of a night that exists (`sessionId` set), `0` when it holds none; absent on the line of a plan with no session and on a night of a private server's catalogue. A client that does not know it shows nothing.",
+          "type": "integer",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -707,6 +822,381 @@
         },
         "end": {
           "$ref": "#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "targetNights": {
+      "description": "One target on all its nights (`GET /v1/journal/targets/{targetId}/nights`, additive, JOURNAL-COMPLET-CODE-04, C3): for each night the target was shot, the newest first (40 at most; `truncated` says more were left), the figures of the night, never of the target alone (the analysis of a night does not say which target a frame is of), the sky the person said and the forecast and weather lived frozen in the session (`weather.forecast` / `weather.lived`, null for a night without that snapshot: such a night is never counted as a forecast of nothing). A figure no analysis gave is null, never zero. Never held by the statistics' right; the nights of a multi-night plan need `planner.mosaic` and are counted in `held.multiNight` when the profile lacks it.",
+      "type": "object",
+      "required": ["targetId", "label", "nights", "held", "truncated"],
+      "properties": {
+        "targetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "held": {
+          "type": "object",
+          "required": ["multiNight"],
+          "properties": {
+            "multiNight": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "nights": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "sessionId",
+              "eveningDate",
+              "acquiredSeconds",
+              "frameCount",
+              "instrumentLabel",
+              "multiNight",
+              "quality",
+              "poses",
+              "rmsTotalArcsec",
+              "conditions",
+              "weather"
+            ],
+            "properties": {
+              "sessionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "eveningDate": {
+                "type": "string"
+              },
+              "acquiredSeconds": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "frameCount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "instrumentLabel": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "multiNight": {
+                "type": "boolean"
+              },
+              "quality": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "fwhmPixels",
+                      "fwhmArcsec",
+                      "eccentricity",
+                      "skyBackgroundAdu"
+                    ],
+                    "properties": {
+                      "fwhmPixels": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fwhmArcsec": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "eccentricity": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "skyBackgroundAdu": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "poses": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": ["kept", "total"],
+                    "properties": {
+                      "kept": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "total": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "rmsTotalArcsec": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "conditions": {
+                "type": "object",
+                "required": ["sky", "transparency", "seeing", "wind", "dew"],
+                "properties": {
+                  "sky": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "transparency": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "seeing": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "wind": {
+                    "anyOf": [
+                      {
+                        "enum": ["calm", "light", "strong"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "dew": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "weather": {
+                "type": "object",
+                "required": ["forecast", "lived"],
+                "properties": {
+                  "forecast": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "cloudMean",
+                          "temperatureMin",
+                          "temperatureMax",
+                          "windMax"
+                        ],
+                        "properties": {
+                          "cloudMean": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "temperatureMin": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "temperatureMax": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "windMax": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "lived": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "cloudMean",
+                          "temperatureMin",
+                          "temperatureMax",
+                          "windMax"
+                        ],
+                        "properties": {
+                          "cloudMean": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "temperatureMin": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "temperatureMax": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "windMax": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

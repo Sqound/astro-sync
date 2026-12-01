@@ -51,7 +51,8 @@
         "device_link_back",
         "plan_edited",
         "device_instrument",
-        "guided_evening"
+        "guided_evening",
+        "weather_snapshot"
       ]
     },
     "eventPayloadByType": {
@@ -338,6 +339,16 @@
             "type": { "const": "guided_evening" },
             "payload": {
               "$ref": "../session-events/guided-evening.schema.json"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "weather_snapshot" },
+            "payload": {
+              "$ref": "../session-events/weather-snapshot.schema.json"
             }
           }
         }

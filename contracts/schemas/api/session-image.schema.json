@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astroportal.invalid/schemas/api/session-image.schema.json",
+  "title": "Astro Portal API v1 — the photos and sketches of a night",
+  "description": "An image of a night is a photo or a sketch that is NOT an astro capture: the mount of the evening, the sky seen by the phone, the place, a sketch made at the eyepiece. It gives the night its context. It belongs to a session (a night = a local date and a place) and to nothing else: never a capture, never a variant, never in a gallery, never in a shared copy, never public (`visibility` is always `private`; no public route, no gallery and no export for others ever serves or names it). The service removes every metadata of the image when it receives it (EXIF, the place included, XMP, IPTC, the camera's serial, the thumbnail inside the file) and stores a reduced copy (4096 px on the long side at most); the bytes received are never kept. JPEG, PNG and WebP are accepted, 10 MB at most per image, six images at most per night. HEIC is not read: the app sends a JPEG. These images are not counted by `capture.count_limit`; they count in the space's total of stored bytes (`storage.quota_bytes`) and in nothing else. `POST /v1/sessions/{id}/images` adds one (`multipart/form-data`: a `metadata` part, `uploadMetadata`, and a `file` part), `GET /v1/sessions/{id}/images` lists them (`list`), `PATCH` and `DELETE /v1/sessions/{id}/images/{imageId}` change and delete one, `GET …/{imageId}/file` and `GET …/{imageId}/thumbnail` serve the bytes (a device token of the space or the owner's web session). The erasure of the session deletes its images and their files. Additive: a client that does not know these routes loses nothing and shows nothing empty. See api/v1.md, « Photos and sketches of a night ».",
+  "$defs": {
+    "kind": {
+      "description": "What the image is: a photo (the mount, the sky, the place) or a sketch (made by hand, at the eyepiece).",
+      "enum": ["photo", "sketch"]
+    },
+    "clientId": {
+      "description": "The identifier the device gives an image when it writes it, so that the same image sent twice by the offline queue is one image. 8 to 64 letters, digits, hyphens or underscores.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,64}$"
+    },
+    "caption": {
+      "description": "A short caption, 140 characters at most, or null.",
+      "type": ["string", "null"],
+      "maxLength": 140
+    },
+    "uploadMetadata": {
+      "description": "The `metadata` part of `POST /v1/sessions/{id}/images`. `takenAt` is the moment the image was taken when the device knows it (an ISO 8601 date and time, never more than a day ahead).",
+      "type": "object",
+      "required": ["clientId", "kind"],
+      "properties": {
+        "clientId": { "$ref": "#/$defs/clientId" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "caption": { "$ref": "#/$defs/caption" },
+        "takenAt": { "type": ["string", "null"], "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "changes": {
+      "description": "`PATCH /v1/sessions/{id}/images/{imageId}`: at least one of the four. `caption: null` and `takenAt: null` clear them. `position` moves the image to that place in the night's order (counted from 0); the others keep their order.",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "kind": { "$ref": "#/$defs/kind" },
+        "caption": { "$ref": "#/$defs/caption" },
+        "takenAt": { "type": ["string", "null"], "format": "date-time" },
+        "position": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "image": {
+      "description": "One image of a night. `contentType`, `byteSize`, `width` and `height` describe the stored copy (reduced, with no metadata), not the bytes received. The bytes are read through `…/images/{id}/file` and `…/images/{id}/thumbnail`, never by a URL carried here.",
+      "type": "object",
+      "required": [
+        "id",
+        "sessionId",
+        "clientId",
+        "kind",
+        "caption",
+        "takenAt",
+        "position",
+        "contentType",
+        "byteSize",
+        "width",
+        "height",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "clientId": { "$ref": "#/$defs/clientId" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "caption": { "$ref": "#/$defs/caption" },
+        "takenAt": { "type": ["string", "null"], "format": "date-time" },
+        "position": { "type": "integer", "minimum": 0 },
+        "contentType": {
+          "enum": ["image/jpeg", "image/png", "image/webp"]
+        },
+        "byteSize": { "type": "integer", "minimum": 1 },
+        "width": { "type": ["integer", "null"], "minimum": 1 },
+        "height": { "type": ["integer", "null"], "minimum": 1 },
+        "visibility": { "const": "private" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "limits": {
+      "description": "What a night holds: `maxPerNight` images of `maxBytes` bytes each at most. A client reads them rather than copying the numbers.",
+      "type": "object",
+      "required": ["maxPerNight", "maxBytes"],
+      "properties": {
+        "maxPerNight": { "type": "integer", "minimum": 1 },
+        "maxBytes": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "list": {
+      "description": "`GET /v1/sessions/{id}/images`: the images of the night, in order (`position`), and the limits. `404 session_not_found`.",
+      "type": "object",
+      "required": ["images", "limits"],
+      "properties": {
+        "images": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/image" }
+        },
+        "limits": { "$ref": "#/$defs/limits" }
+      },
+      "additionalProperties": false
+    },
+    "deleted": {
+      "description": "`DELETE /v1/sessions/{id}/images/{imageId}`.",
+      "type": "object",
+      "required": ["deleted", "id"],
+      "properties": {
+        "deleted": { "const": true },
+        "id": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "refusal": {
+      "description": "The refusals, `{ error: { code, message } }` and the numbers that decide: `403 entitlement_read_only` (the subscription has ended), `404 session_not_found`, `404 image_not_found`, `400 invalid_request` (with `field`), `413 file_too_large` (`limit`), `415 unsupported_image_type` (HEIC included), `422 invalid_image` (the bytes cannot be read), `409 night_image_limit_reached` (`limit`), `409 storage_quota_reached` (`storage`), `409 session_read_only` (a catalogue night of a private server).",
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {
+              "enum": [
+                "entitlement_read_only",
+                "session_not_found",
+                "image_not_found",
+                "invalid_request",
+                "file_too_large",
+                "unsupported_image_type",
+                "invalid_image",
+                "night_image_limit_reached",
+                "storage_quota_reached",
+                "session_read_only"
+              ]
+            },
+            "message": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "field": { "type": "string" },
+        "limit": { "type": "integer" },
+        "reason": { "type": "string" },
+        "storage": {
+          "type": "object",
+          "required": ["usedBytes", "quotaBytes"],
+          "properties": {
+            "usedBytes": { "type": "integer", "minimum": 0 },
+            "quotaBytes": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

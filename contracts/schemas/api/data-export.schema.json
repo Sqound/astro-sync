@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://astroportal.invalid/schemas/api/data-export.schema.json",
   "title": "Data export routes",
-  "description": "`GET /v1/data-export/summary` and `GET /v1/data-export?parts=…&date=AAAA-MM-JJ` (« Exporter mes données »), for the credential's own space. The summary counts each box and estimates the bytes it adds to the ZIP (its entry, deflated); the file route answers the ZIP itself (`application/zip`, `Content-Disposition: attachment; filename=\"planastro-export-<date>.zip\"`) — its files are described by ../export/data-export-*.schema.json.",
+  "description": "`GET /v1/data-export/summary` and `GET /v1/data-export?parts=…&date=AAAA-MM-JJ` (« Exporter mes données »), for the credential's own space. The summary counts each box and estimates the bytes it adds to the ZIP (its entry, deflated); the file route answers the ZIP itself (`application/zip`, `Content-Disposition: attachment; filename=\"planastro-export-<date>.zip\"`) — its files are described by ../export/data-export-*.schema.json. `GET /v1/data-export/galleries` answers the box « Galeries » alone, as its galleries.json (../export/data-export-galleries.schema.json): what the application adds to the file it makes from the phone; a service without the route answers `404` and the application leaves the box out.",
   "$defs": {
     "summary": {
       "type": "object",
@@ -38,7 +38,8 @@
             "equipment",
             "framings",
             "journal",
-            "sky-measurements"
+            "sky-measurements",
+            "galleries"
           ],
           "properties": {
             "plans": {
@@ -125,6 +126,21 @@
               "additionalProperties": false
             },
             "sky-measurements": {
+              "type": "object",
+              "required": ["count", "estimatedBytes"],
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "estimatedBytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            },
+            "galleries": {
               "type": "object",
               "required": ["count", "estimatedBytes"],
               "properties": {

@@ -1,0 +1,580 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astroportal.invalid/schemas/api/mount-limits.schema.json",
+  "title": "Astro Portal API v1 — the limits measured on a mount",
+  "description": "The places where the tube, the camera, a cable or the counterweights of a mount touch, measured on the phone (at the pad after a STOP, or by the automatic trial) and shared by the phones of the space; the web lists, edits and deletes them, it never measures one. A set-up (`assembly`: the telescope and the camera on the mount, `-|-` for the mount alone) carries one or more named sets of limits (`set`), one of them active: the live set activated last. A zone is a rectangle in the plane of the two axes of the mount (degrees, in the mount's own frame), in one set: it holds only for that set-up and only while its set is active; a zone measured with another tube never holds. No position of a place, only angles of the axes. The merge is set by set then zone by zone: the write whose `updatedAt` is the latest wins (a time later than the service's own clock counts as the service's), the other one is told so (`superseded`, with the one kept). A set or a zone deleted never comes back: its id stays as a tombstone (`deleted`), and every later write of it answers `deleted`; deleting a set deletes its zones. Free: no capability gates these routes, and the read-only window of an ended subscription does not stop them. `GET /v1/manage/equipment/{id}/limits` reads a mount's sets, zones and speeds (`read`), `PUT /v1/manage/equipment/{id}/limits` writes its speeds (`settingsWrite`), `PUT` and `DELETE /v1/manage/equipment/{id}/limits/sets/{setId}` write or delete a set (`setWrite`, `setResult`), `PUT` and `DELETE /v1/manage/equipment/{id}/limits/{zoneId}` write or delete one zone (`zoneWrite`, `writeResult`). Additive: a client that does not know these routes loses nothing. See api/v1.md, « Limits measured on a mount ».",
+  "$defs": {
+    "assembly": {
+      "description": "The set-up a zone was measured with: `<telescope id or ->|<camera id or ->`, ids of the space's inventory. `-|-` is the mount alone (a cable, the motor).",
+      "type": "string",
+      "pattern": "^[^|\\s]{1,128}\\|[^|\\s]{1,128}$"
+    },
+    "zoneId": {
+      "description": "The id the phone gives a zone or a set. 1 to 128 letters, digits, dots, colons, hyphens or underscores.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "axes": {
+      "type": "object",
+      "required": ["first", "second"],
+      "properties": {
+        "first": {
+          "type": "number"
+        },
+        "second": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "zoneContent": {
+      "description": "A zone as a client writes it, in its set (`setId`). `firstMin` … `secondMax` are its bounds (absent: unbounded that way). For a German equatorial mount `first` is the right ascension axis from « counterweights down », `second` the declination axis from the pole, signed by the side of the pier; for an alt-azimuth mount the cumulative azimuth and the altitude.",
+      "type": "object",
+      "required": [
+        "setId",
+        "geometry",
+        "reason",
+        "source",
+        "measuredAt",
+        "stopPoint",
+        "margin"
+      ],
+      "properties": {
+        "setId": {
+          "$ref": "#/$defs/zoneId"
+        },
+        "geometry": {
+          "enum": ["german", "altAz"]
+        },
+        "reason": {
+          "enum": [
+            "tube",
+            "camera",
+            "cable",
+            "counterweight",
+            "motor",
+            "obstacle",
+            "other"
+          ]
+        },
+        "source": {
+          "enum": ["pad", "trial", "hand"]
+        },
+        "measuredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "stopPoint": {
+          "$ref": "#/$defs/axes"
+        },
+        "margin": {
+          "type": "number"
+        },
+        "approach": {
+          "enum": ["firstUp", "firstDown", "secondUp", "secondDown"]
+        },
+        "firstMin": {
+          "type": "number"
+        },
+        "firstMax": {
+          "type": "number"
+        },
+        "secondMin": {
+          "type": "number"
+        },
+        "secondMax": {
+          "type": "number"
+        },
+        "stopDistance": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "assemblyLabel": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "toReverify": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "zone": {
+      "type": "object",
+      "required": [
+        "id",
+        "mountId",
+        "setId",
+        "geometry",
+        "reason",
+        "source",
+        "measuredAt",
+        "stopPoint",
+        "margin",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/zoneId"
+        },
+        "mountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "setId": {
+          "$ref": "#/$defs/zoneId"
+        },
+        "geometry": {
+          "enum": ["german", "altAz"]
+        },
+        "reason": {
+          "enum": [
+            "tube",
+            "camera",
+            "cable",
+            "counterweight",
+            "motor",
+            "obstacle",
+            "other"
+          ]
+        },
+        "source": {
+          "enum": ["pad", "trial", "hand"]
+        },
+        "measuredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "stopPoint": {
+          "$ref": "#/$defs/axes"
+        },
+        "margin": {
+          "type": "number"
+        },
+        "approach": {
+          "enum": ["firstUp", "firstDown", "secondUp", "secondDown"]
+        },
+        "firstMin": {
+          "type": "number"
+        },
+        "firstMax": {
+          "type": "number"
+        },
+        "secondMin": {
+          "type": "number"
+        },
+        "secondMax": {
+          "type": "number"
+        },
+        "stopDistance": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string"
+        },
+        "assemblyLabel": {
+          "type": "string"
+        },
+        "toReverify": {
+          "type": "boolean"
+        }
+      },
+      "description": "A zone as the service shows it: its content, its `id`, its mount and the time of the write kept.",
+      "additionalProperties": false
+    },
+    "tombstone": {
+      "description": "A set or a zone deleted for good: its id and when.",
+      "type": "object",
+      "required": ["id", "deleted", "deletedAt"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/zoneId"
+        },
+        "deleted": {
+          "const": true
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "setContent": {
+      "description": "A named set of limits as a client writes it: its set-up, its name (`null`: the default name the app translates), when it was made the active set of its set-up (`null`: never), the stop distances its trials measured.",
+      "type": "object",
+      "required": ["assembly"],
+      "properties": {
+        "assembly": {
+          "$ref": "#/$defs/assembly"
+        },
+        "name": {
+          "type": ["string", "null"],
+          "maxLength": 80
+        },
+        "activatedAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "trials": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["at"],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "stopDistance": {
+                "type": "number"
+              },
+              "fastStop": {
+                "type": "object",
+                "required": ["pace", "degrees"],
+                "properties": {
+                  "pace": {
+                    "type": "string"
+                  },
+                  "degrees": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "set": {
+      "description": "A set as the service shows it; `active` says whether it is the active set of its set-up.",
+      "type": "object",
+      "required": [
+        "id",
+        "mountId",
+        "assembly",
+        "name",
+        "activatedAt",
+        "active",
+        "trials",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/zoneId"
+        },
+        "mountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assembly": {
+          "$ref": "#/$defs/assembly"
+        },
+        "name": {
+          "type": ["string", "null"]
+        },
+        "activatedAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "trials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at"],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "stopDistance": {
+                "type": "number"
+              },
+              "fastStop": {
+                "type": "object",
+                "required": ["pace", "degrees"],
+                "properties": {
+                  "pace": {
+                    "type": "string"
+                  },
+                  "degrees": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "settingsContent": {
+      "description": "The two speeds of the mount's automatic trial (degrees a second).",
+      "type": "object",
+      "required": ["speeds"],
+      "properties": {
+        "speeds": {
+          "type": "object",
+          "required": ["safe", "risk"],
+          "properties": {
+            "safe": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 20
+            },
+            "risk": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 20
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "description": "The speeds as the service shows them, with the time of the write kept.",
+      "type": "object",
+      "required": ["speeds", "updatedAt"],
+      "properties": {
+        "speeds": {
+          "type": "object",
+          "required": ["safe", "risk"],
+          "properties": {
+            "safe": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 20
+            },
+            "risk": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 20
+            }
+          },
+          "additionalProperties": false
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "read": {
+      "description": "`GET /v1/manage/equipment/{id}/limits`: the live sets, their live zones, the ids of the sets and zones deleted for good, and the speeds (`null` when none were written).",
+      "type": "object",
+      "required": ["mountId", "sets", "zones", "deleted", "settings"],
+      "properties": {
+        "mountId": {
+          "type": "string"
+        },
+        "sets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/set"
+          }
+        },
+        "zones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/zone"
+          }
+        },
+        "deleted": {
+          "type": "object",
+          "required": ["sets", "zones"],
+          "properties": {
+            "sets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "deletedAt"],
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/zoneId"
+                  },
+                  "deletedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "zones": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "deletedAt"],
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/zoneId"
+                  },
+                  "deletedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "settings": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/settings"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "zoneWrite": {
+      "description": "`PUT /v1/manage/equipment/{id}/limits/{zoneId}`. `updatedAt` is the time the client made the change (offline or not).",
+      "type": "object",
+      "required": ["zone", "updatedAt"],
+      "properties": {
+        "zone": {
+          "$ref": "#/$defs/zoneContent"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "setWrite": {
+      "description": "`PUT /v1/manage/equipment/{id}/limits/sets/{setId}`. A set stays with its set-up: another `assembly` for an existing set is `409 limit_set_of_another_assembly`.",
+      "type": "object",
+      "required": ["set", "updatedAt"],
+      "properties": {
+        "set": {
+          "$ref": "#/$defs/setContent"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "setResult": {
+      "description": "The answer of a set's write or deletion, as `writeResult`.",
+      "type": "object",
+      "required": ["outcome", "set"],
+      "properties": {
+        "outcome": {
+          "enum": ["applied", "superseded", "deleted"]
+        },
+        "set": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/set"
+            },
+            {
+              "$ref": "#/$defs/tombstone"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "settingsWrite": {
+      "description": "`PUT /v1/manage/equipment/{id}/limits`.",
+      "type": "object",
+      "required": ["settings", "updatedAt"],
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/settingsContent"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "writeResult": {
+      "description": "The answer of a zone's write or deletion: `applied` (the write is kept), `superseded` (a later write is kept, returned in `zone`: the client takes it and says so), `deleted` (the zone was deleted for good, `zone` is its tombstone: the client drops it).",
+      "type": "object",
+      "required": ["outcome", "zone"],
+      "properties": {
+        "outcome": {
+          "enum": ["applied", "superseded", "deleted"]
+        },
+        "zone": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/zone"
+            },
+            {
+              "$ref": "#/$defs/tombstone"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "error": {
+      "description": "The refusals: `404 mount_not_found` (not a mount of the space's own inventory: a default row, another space's item, an item of another kind), `409 limit_of_another_mount` (the id belongs to another mount), `409 limit_set_not_found` (a zone sent before its set), `409 limit_set_of_another_assembly`, `409 mount_limit_zones_full` (200 live zones a mount), `400 invalid_request` (with `field`), `413 payload_too_large`.",
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {
+              "enum": [
+                "mount_not_found",
+                "limit_of_another_mount",
+                "limit_set_not_found",
+                "limit_set_of_another_assembly",
+                "mount_limit_zones_full",
+                "invalid_request",
+                "payload_too_large"
+              ]
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        },
+        "field": {
+          "type": "string"
+        },
+        "maxZones": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}
