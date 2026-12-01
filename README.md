@@ -4,9 +4,9 @@
 
 ![IC 1805, the Heart Nebula, before and after Astro Sync: on the left the stack with no processing, on the right the polished render](docs/screenshots/readme-before-after.jpg)
 
-_IC 1805, the Heart Nebula. Left: the stack with no processing, only auto-stretched by Siril so that it can be seen. Right: the "Polished render" of Astro Sync with its presentation contrast. One night, 98 frames of 180 s, no manual retouching. Every treatment and contrast level of this night is on the [renders page](https://www.planastro.space/en/astro-sync-renders/)._
+_IC 1805, the Heart Nebula. Left: the stack with no processing, only auto-stretched by Siril so that it can be seen. Right: the "Polished render" of Astro Sync with its presentation contrast. One night, 98 frames of 180 s, no manual retouching. Every treatment and contrast level of this night is on the [renders page](https://www.omnastro.space/en/astro-sync-renders/)._
 
-Astro Sync is part of [PlanAstro](https://www.planastro.space/): plan your night, drive your telescope and mount from your smartphone, then process and share your images. Astro Sync is the desktop part. It is also the companion of [Astro Portal](https://github.com/sqound/astro-portal), the self-hosted server of PlanAstro.
+Astro Sync is part of [OmnAstro](https://www.omnastro.space/) (formerly PlanAstro): plan your night, drive your telescope and mount from your smartphone, then process and share your images. Astro Sync is the desktop part. It is also the companion of [Astro Portal](https://github.com/sqound/astro-portal), the self-hosted server of OmnAstro.
 
 ## What it does
 
