@@ -21,7 +21,7 @@ export const BAND_SHARE = 0.08;
 const STRIP_SHARE = 0.034;
 
 /** The address of the site, in the band's mark. */
-export const BAND_ADDRESS = "planastro.space";
+export const BAND_ADDRESS = "omnastro.space";
 /** The name of the application, in the band's mark (never translated). */
 export const BAND_BRAND = `Astro${NB}Sync`;
 

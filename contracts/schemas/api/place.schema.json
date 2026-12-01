@@ -48,7 +48,8 @@
               "altitude": { "type": "number", "minimum": 0, "maximum": 90 },
               "surveyedAt": { "$ref": "#/$defs/timestamp" },
               "surveyMethod": { "$ref": "#/$defs/surveyMethod" },
-              "surveyQuality": { "$ref": "#/$defs/surveyQuality" }
+              "surveyQuality": { "$ref": "#/$defs/surveyQuality" },
+              "atLeast": { "$ref": "#/$defs/atLeast" }
             },
             "additionalProperties": false
           }
@@ -69,6 +70,10 @@
     "surveyQuality": {
       "description": "How far a 10° sector's line is to be trusted: `sure`, `uncertain` (drawn hatched, never a number of degrees), `to-survey` (« à relever »). Absent: read as `sure` for a sector with `surveyedAt`, `to-survey` for one without.",
       "enum": ["sure", "uncertain", "to-survey"]
+    },
+    "atLeast": {
+      "description": "Additive (HORIZON-OBSTACLE-HAUT-CODE-02): `true` when `altitude` is only a lower bound, the obstacle going past the top of every image that saw it (« au-delà de l'image, hauteur au moins »); absent: an altitude as read. Kept on the 10° grid only. A visibility calculation counts such a sector as hidden up to 90° (hidden to the bound, unknown above: never clear sky); the drawings of the line show the bound.",
+      "type": "boolean"
     },
     "azimuthSource": {
       "description": "Where the azimuth of a panorama came from: the phone's `compass`, the `sun-moon`, the `stars`, or the `mount`.",

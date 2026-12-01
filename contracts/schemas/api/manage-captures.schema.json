@@ -1192,6 +1192,10 @@
             "$ref": "#/$defs/night"
           }
         },
+        "astroSyncLinked": {
+          "description": "Whether a live device of the space is an Astro Sync (first page only; additive): `true` when one is, `false` when none is, `null` when the service could not tell. The web's « Ajouter une capture » draws its Astro Sync invitation only for `false`.",
+          "anyOf": [{ "type": "boolean" }, { "type": "null" }]
+        },
         "places": {
           "description": "The places of the space with their position (first page only): « Nouvelle cible » proposes the one nearest to a photo's position. Additive: the space's saved places come first, then the places its plans name; the default place carries `default: true` (the place of a photo that has no position).",
           "type": "array",

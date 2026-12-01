@@ -251,6 +251,16 @@
           "items": {
             "$ref": "#/$defs/declaredPassage"
           }
+        },
+        "redo": {
+          "description": "Additive: the person marks this target « À refaire » (to shoot again another night). Stored with the debriefing, never turned into an event; read for `done`, `modified`, `partial` and `skipped` alike. The mark is a reminder in the suggestions, never a notification: it is retired when a later night does the target (the suggestions read the latest night of the target) or by hand. An older reader ignores it.",
+          "type": "boolean"
+        },
+        "redoReason": {
+          "description": "Additive: why, in a few words (read only with `redo: true`). At most 120 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
         }
       },
       "allOf": [
@@ -339,6 +349,16 @@
                 "items": {
                   "$ref": "#/$defs/declaredPassage"
                 }
+              },
+              "redo": {
+                "description": "Additive: the person marks this target « À refaire » (to shoot again another night). Stored with the debriefing, never turned into an event; read for `done`, `modified`, `partial` and `skipped` alike. The mark is a reminder in the suggestions, never a notification: it is retired when a later night does the target (the suggestions read the latest night of the target) or by hand. An older reader ignores it.",
+                "type": "boolean"
+              },
+              "redoReason": {
+                "description": "Additive: why, in a few words (read only with `redo: true`). At most 120 characters.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
               }
             },
             "additionalProperties": false
@@ -578,6 +598,16 @@
               "autoUnconfirmedMinutes": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "redo": {
+                "description": "Additive: the person marks this target « À refaire » (to shoot again another night). Stored with the debriefing, never turned into an event; read for `done`, `modified`, `partial` and `skipped` alike. The mark is a reminder in the suggestions, never a notification: it is retired when a later night does the target (the suggestions read the latest night of the target) or by hand. An older reader ignores it.",
+                "type": "boolean"
+              },
+              "redoReason": {
+                "description": "Additive: why, in a few words (read only with `redo: true`). At most 120 characters.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
               }
             },
             "additionalProperties": false
@@ -706,7 +736,7 @@
     },
     "request": {
       "type": "object",
-      "description": "POST /v1/plans/{planId}/debrief. `baseVersion` is required when the queue offered two versions. `session` is the window the PERSON declares for the whole night; it decides the observation session's own `startedAt`/`finishedAt`, and the server falls back to the derived night boundaries when it is absent. It never moves a per-target timestamp: a target's time comes from its own plan slot when there is one, and a slot lying outside the declared window is emitted unchanged rather than clamped — the journal states what was planned and what the person declared, and resolves neither into the other. `sessionAdjustments` is read for `partial` only, and under `partial` a target it does not name is treated as skipped and still produces a `target_skipped` event — with no reason, because none was given. `executed` reads no adjustments at all and skips nothing; `abandoned` creates no session and therefore no event of any kind. Additive: `addedTargets` lists the targets observed that the plan did not hold (read for `executed` and `partial`; at most 32); `reason` (`skipReason`) is read for `abandoned` only and says why the night was not carried out. **An `abandoned` outcome no longer leaves the night without a session**: it creates, or keeps, a finished session of outcome `abandoned` carrying that reason (an empty one, or the one that already exists and holds no event; a session that holds events is still refused `409 plan_not_debriefable`), so the Journal keeps the night. A session created this way has `origin: \"debrief\"`, no event of any kind. Additive: `addedEvents`, `eventReplacements` and `eventMoves` (the signals the person adds, modifies or places after the fact, as the first layer of a rework), and `exposureSeconds` on an adjustment and on an added target.",
+      "description": "POST /v1/plans/{planId}/debrief. `baseVersion` is required when the queue offered two versions. `session` is the window the PERSON declares for the whole night; it decides the observation session's own `startedAt`/`finishedAt`, and the server falls back to the derived night boundaries when it is absent. It never moves a per-target timestamp: a target's time comes from its own plan slot when there is one, and a slot lying outside the declared window is emitted unchanged rather than clamped — the journal states what was planned and what the person declared, and resolves neither into the other. `sessionAdjustments` is read for `partial` only, and under `partial` a target it does not name is treated as skipped and still produces a `target_skipped` event — with no reason, because none was given. `executed` skips nothing and reads no adjustment but a note or a mark `redo` (see the end of this description); `abandoned` keeps a session of its own and no event of the field. Additive: `addedTargets` lists the targets observed that the plan did not hold (read for `executed` and `partial`; at most 32); `reason` (`skipReason`) is read for `abandoned` only and says why the night was not carried out. **An `abandoned` outcome no longer leaves the night without a session**: it creates, or keeps, a finished session of outcome `abandoned` carrying that reason (an empty one, or the one that already exists and holds no event; a session that holds events is still refused `409 plan_not_debriefable`), so the Journal keeps the night. A session created this way has `origin: \"debrief\"`, no event of any kind. Additive: `addedEvents`, `eventReplacements` and `eventMoves` (the signals the person adds, modifies or places after the fact, as the first layer of a rework), and `exposureSeconds` on an adjustment and on an added target. Additive (JOURNAL-COMPLET-CODE-03): `executed` reads, in `sessionAdjustments.targets`, the `note` and the mark `redo` / `redoReason` of a target only (the target stays `done`; the note becomes a `note` event, the mark is stored), and reads `addedEvents`; `abandoned` reads `addedEvents` made of `condition` events only (the sky of the night, as the first layer of a rework) and nothing else.",
       "required": ["outcome"],
       "properties": {
         "outcome": {
@@ -875,6 +905,16 @@
           "items": {
             "$ref": "#/$defs/declaredPassage"
           }
+        },
+        "redo": {
+          "description": "Additive: the person marks this added target « À refaire », as on a target of the plan.",
+          "type": "boolean"
+        },
+        "redoReason": {
+          "description": "Additive: why, in a few words (read only with `redo: true`). At most 120 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
         }
       },
       "additionalProperties": false

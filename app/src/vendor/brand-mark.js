@@ -102,7 +102,7 @@ export function brandMarkSvg({
         ? `<rect x="-80" y="-80" width="160" height="160" fill="${BRAND_TILE}"/>`
         : "";
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="PlanAstro">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="OmnAstro">` +
     ground +
     `<mask id="planastro-cut-${id}" maskUnits="userSpaceOnUse" x="-80" y="-80" width="160" height="160"><rect x="-80" y="-80" width="160" height="160" fill="#fff"/>` +
     wrap(

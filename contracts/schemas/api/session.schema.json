@@ -184,6 +184,7 @@
           "$ref": "#/$defs/closedBy"
         },
         "eventCount": {
+          "description": "The events of the night's journal. The weather frozen in the session (`weather_snapshot` events, session-events.md) is not counted: it says nothing of the night having happened.",
           "type": "integer",
           "minimum": 0
         },
@@ -301,6 +302,15 @@
               },
               "acquiredMinutes": {
                 "type": "number"
+              },
+              "redo": {
+                "description": "Additive: the person marked this target « À refaire » at the debriefing. Present only when true; an older reader ignores it.",
+                "type": "boolean"
+              },
+              "redoReason": {
+                "description": "Additive: the short reason given with `redo`, or null.",
+                "type": ["string", "null"],
+                "maxLength": 120
               }
             },
             "additionalProperties": false
