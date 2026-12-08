@@ -27,7 +27,7 @@
 //! - **The plan of a night** ([`night_projects`]): the night's plan
 //!   (`GET /v1/plans/{planId}`) says, item by item, which multi-night plan a
 //!   target works for (`planItem.projectId`); a night attached by itself
-//! is read by `GET /v1/projects?sessionId=`; each plan is
+//!   is read by `GET /v1/projects?sessionId=`; each plan is
 //!   read (`GET /v1/projects/{id}`) with the integrations the service
 //!   knows. Reading never needs a capability. Attaching, detaching and
 //!   creating from a night are in [`crate::multi_night_attach`].

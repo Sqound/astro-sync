@@ -85,7 +85,7 @@
     },
     "createRequest": {
       "type": "object",
-      "description": "POST /v1/sessions. `planId` is the server plan UUID, never a browser client id. `clientSessionId` is the caller's own idempotency key for a direct (plan-less) session; a plan-linked session is idempotent on `planId` alone. `executionId` and `piloting` (additive) are written when the session is created; a replay returning an existing session never changes them. Additive: `origin` says where the session is created from. Only `execution` (the default), `astro-sync` and `capture` (the night of a capture the person adds, built by the client as `POST /v1/sessions`, `POST /v1/sessions/{id}/finish`, `PATCH /v1/sessions/{id}/night`) are accepted; `debrief` and `import` are set by the service's own creation paths and answer `400 invalid_request`; an existing session returned by a replay never changes its origin.",
+      "description": "POST /v1/sessions. `planId` is the server plan UUID, never a browser client id. `clientSessionId` is the caller's own idempotency key for a direct (plan-less) session; a plan-linked session is idempotent on `planId` alone. `executionId` and `piloting` (additive) are written when the session is created; a replay returning an existing session never changes them. Additive: `origin` says where the session is created from. Only `execution` (the default), `astro-sync` and `capture` (the night of a capture the person adds, built by the client as `POST /v1/sessions`, `POST /v1/sessions/{id}/finish`, `PATCH /v1/sessions/{id}/night`) are accepted; `debrief` and `import` are set by the service's own creation paths and answer `400 invalid_request`; an existing session returned by a replay never changes its origin. Additive: `launcherDeviceName`, the model of the phone that opens the night, written at creation only.",
       "required": ["startedAt"],
       "properties": {
         "planId": {
@@ -113,9 +113,16 @@
         "origin": {
           "type": "string",
           "enum": ["execution", "astro-sync", "capture"]
+        },
+        "launcherDeviceName": {
+          "$ref": "#/$defs/launcherDeviceName"
         }
       },
       "additionalProperties": false
+    },
+    "launcherDeviceName": {
+      "type": "string",
+      "description": "Additive, optional (144-TELEPHONE-LANCEUR): the readable MODEL of the phone that opens or resumes the night (« iPhone 16 Pro », « Google Pixel 9 »), never the name the person gave the device nor an identifier of the hardware. The service removes control and format characters, makes every run of spaces one space, trims, cuts to 40 characters and keeps it on the session; a value that is not a string, or empty once cleaned, is dropped (never a `400`). Served only as `executionDeviceName` on the plan resource while the night runs. An older client never sends it."
     },
     "pilotingRequest": {
       "type": "object",
@@ -447,10 +454,13 @@
     },
     "reopenRequest": {
       "type": "object",
-      "description": "POST /v1/sessions/{id}/reopen (« Reprendre la nuit »): a finished session is open again, `finishedAt` cleared, while its plan is not debriefed. `reopenedAt` is the instant of the gesture on the device (absent: the server instant). Idempotent: a session that is not finished is returned unchanged. A replay older than the recorded `finishedAt` (a later stop already won) is returned unchanged too, and a `finish` whose `finishedAt` is older than the last `reopenedAt` is ignored: the latest gesture wins whatever the order of arrival. A session whose plan is frozen (debriefed) is refused: 409 `session_debriefed`.",
+      "description": "POST /v1/sessions/{id}/reopen (« Reprendre la nuit »): a finished session is open again, `finishedAt` cleared, while its plan is not debriefed. `reopenedAt` is the instant of the gesture on the device (absent: the server instant). Idempotent: a session that is not finished is returned unchanged. A replay older than the recorded `finishedAt` (a later stop already won) is returned unchanged too, and a `finish` whose `finishedAt` is older than the last `reopenedAt` is ignored: the latest gesture wins whatever the order of arrival. A session whose plan is frozen (debriefed) is refused: 409 `session_debriefed`. Additive: `launcherDeviceName`, the model of the phone that resumes the night, replaces the one kept when the session is actually reopened; absent, the kept one stays.",
       "properties": {
         "reopenedAt": {
           "$ref": "#/$defs/timestamp"
+        },
+        "launcherDeviceName": {
+          "$ref": "#/$defs/launcherDeviceName"
         }
       },
       "additionalProperties": false

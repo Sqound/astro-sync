@@ -689,11 +689,7 @@ pub async fn night_view<R: Runtime>(
                 Some(&session_id),
             )
             .map(|side| {
-                night_resume::plans_online(
-                    &side,
-                    &session_id,
-                    input.night_started_at.as_deref(),
-                )
+                night_resume::plans_online(&side, &session_id, input.night_started_at.as_deref())
             })
             .unwrap_or_default();
             let resume = night_resume::resume_night_with_plans(
@@ -743,6 +739,8 @@ pub async fn night_view<R: Runtime>(
 /// `keep_tiffs` holds the SHA-256 of the TIFF that stay beside the TIFF
 /// online instead of replacing it (« Conserver le TIFF existant »).
 /// Nothing is sent.
+// One argument per field the page sends, as for every command.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn night_precheck<R: Runtime>(
     app: AppHandle<R>,
@@ -776,8 +774,12 @@ pub async fn night_precheck<R: Runtime>(
                 include_tiff,
             );
             // The linear files the box leaves out: they stay on this computer.
-            let linear_kept_here =
-                night_steps::linear_files_kept_here(&night.local, extra.clone(), restack, include_tiff);
+            let linear_kept_here = night_steps::linear_files_kept_here(
+                &night.local,
+                extra.clone(),
+                restack,
+                include_tiff,
+            );
             let candidates =
                 night_steps::precheck_candidates(&night.local, extra, restack, include_tiff);
             let keep_tiffs = keep_tiffs.unwrap_or_default();

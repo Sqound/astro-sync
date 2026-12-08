@@ -477,20 +477,22 @@ pub fn flush(
     })
 }
 
-/// The service, over HTTPS: one request, ten seconds at most, no redirect, no
-/// waiting for a sleeping service.
+/// The service, over HTTPS: one request, ten seconds at most, no waiting for
+/// a sleeping service. Redirections are followed by the same rule as every
+/// other request to the service ([`crate::portal_redirect`]): to another
+/// address of our own service with the token, never to anyone else.
 pub struct HttpErrorReportTransport {
     client: reqwest::blocking::Client,
 }
 
+/// The time limit of one delivery, redirections included.
+const DELIVERY_TIMEOUT: Duration = Duration::from_secs(10);
+
 impl HttpErrorReportTransport {
     pub fn new() -> Result<Self, ErrorReportError> {
         let client = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(10))
+            .timeout(DELIVERY_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
-            // Sent to the portal only, like the rest of the application's
-            // requests to it (see `client_identity`).
-            .default_headers(crate::client_identity::headers())
             .build()
             .map_err(|error| ErrorReportError::Other(error.to_string()))?;
         Ok(Self { client })
@@ -500,12 +502,32 @@ impl HttpErrorReportTransport {
 impl ErrorReportTransport for HttpErrorReportTransport {
     fn deliver(&self, service_url: &str, token: &str, body: &serde_json::Value) -> Delivery {
         let url = format!("{}{REPORT_PATH}", service_url.trim_end_matches('/'));
-        let answer = self.client.post(url).bearer_auth(token).json(body).send();
-        match answer.map(|answer| answer.status().as_u16()) {
+        // `url` is built from the portal's own address: the language and the
+        // identity of the application go to it and to nothing else (see
+        // `client_language` and `client_identity`). They are put on the
+        // request, not on the client, so the walk of the redirections can
+        // take them off for another party.
+        let request = self
+            .client
+            .post(url)
+            .headers(crate::client_identity::headers())
+            .header(
+                reqwest::header::ACCEPT_LANGUAGE,
+                crate::client_language::value(),
+            )
+            .bearer_auth(token)
+            .json(body)
+            .build();
+        let answer = request.map_err(|_| ()).and_then(|request| {
+            crate::portal_redirect::send_following(&self.client, request, DELIVERY_TIMEOUT)
+                .map(|followed| followed.response.status().as_u16())
+                .map_err(|_| ())
+        });
+        match answer {
             Ok(200..=299) => Delivery::Accepted,
             // A token not accepted (yet), a limit, a request that was too
             // slow, a service that fails: later.
-            Ok(401 | 403 | 408 | 429 | 500..) | Err(_) => Delivery::Retry,
+            Ok(401 | 403 | 408 | 429 | 500..) | Err(()) => Delivery::Retry,
             Ok(_) => Delivery::Refused,
         }
     }

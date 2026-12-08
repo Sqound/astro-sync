@@ -86,8 +86,117 @@
       },
       "additionalProperties": false
     },
+    "gatheredKind": {
+      "description": "Additive (150-PLAN-REUNI-MODELE, 1.5): what a multi-night plan gathers when it is more than one target over nights — `mosaic`, a saved framing cut in tiles shared between one or several telescopes, each tile taking `secondsPerTile`; `stack`, one target every telescope of `scopes` shoots for `secondsPerTile` each. Absent: an ordinary multi-night plan, unchanged. Shown as a type of plan of its own (« Mosaïque », « Empilement réparti »); the object stays this one.",
+      "enum": ["mosaic", "stack"]
+    },
+    "secondsPerTile": {
+      "description": "Additive (150-PLAN-REUNI-MODELE): for a `mosaic`, the time chosen for the target, taken by EVERY tile; for a `stack`, the time each telescope shoots (the time chosen, or its share when the person chose to share it). Whole seconds, one second to one day.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400
+    },
+    "scope": {
+      "description": "One telescope of a gathered plan. `id` is free, unique in the plan, and is what `mosaic.bands[].scopeId` and a plan item's `tile.scopeId` / `stack.scopeId` name; `family` (`seestar`, `dwarf`, `vespera`, `classic`…) and `model` say what it is, `label` how the person names it, `field` its field as mounted, in degrees, and `equipment` the plan's equipment object a night plan of this telescope inherits (`plan.schema.json`, payload `equipment`), stored as given.",
+      "type": "object",
+      "required": ["id", "label", "field"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,40}$" },
+        "family": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "field": {
+          "type": "object",
+          "required": ["width", "height"],
+          "properties": {
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 180
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 180
+            }
+          },
+          "additionalProperties": false
+        },
+        "equipment": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "scopes": {
+      "description": "Additive (150-PLAN-REUNI-MODELE): the telescopes of a gathered plan, one to eight, each `id` once. `equipment` (the project's own) stays the fallback equipment: the first telescope's, so that a reader that knows only `equipment` (filters, name, warnings) keeps working.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/scope" }
+    },
+    "mosaicTile": {
+      "description": "One tile of the frozen cut: `index` its number in the whole mosaic (1 to `of`, unique over every band, the number a plan item's `tile.index` carries), `of` the number of tiles of the mosaic, its centre (`ra`, `dec`, J2000 degrees) and the usable field it was cut with (`fieldWidth`, `fieldHeight`, degrees).",
+      "type": "object",
+      "required": ["index", "of", "ra", "dec", "fieldWidth", "fieldHeight"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 1 },
+        "of": { "type": "integer", "minimum": 1 },
+        "ra": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 },
+        "dec": { "type": "number", "minimum": -90, "maximum": 90 },
+        "fieldWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 180
+        },
+        "fieldHeight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 180
+        }
+      },
+      "additionalProperties": false
+    },
+    "mosaic": {
+      "description": "Additive (150-PLAN-REUNI-MODELE): the cut of a `mosaic`, frozen when the plan is created so that two nights never cut it differently: the saved framing it comes from (`framingId`, the one `target.framingId` names) and, for each telescope taking part, its band and its tiles. A telescope of `scopes` with no band takes no part.",
+      "type": "object",
+      "required": ["framingId", "bands"],
+      "properties": {
+        "framingId": { "$ref": "#/$defs/uuid" },
+        "bands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["scopeId", "tiles"],
+            "properties": {
+              "scopeId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,40}$"
+              },
+              "tiles": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "$ref": "#/$defs/mosaicTile" }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ordinaryGoal": {
+      "description": "An ordinary multi-night plan (no `kind`) keeps its goal of 30 min to 100 h; a gathered one (`kind`) may go up to `goalMinutes`' own maximum (secondsPerTile × tiles, or × telescopes).",
+      "anyOf": [
+        {
+          "required": ["kind"],
+          "properties": { "kind": { "$ref": "#/$defs/gatheredKind" } }
+        },
+        { "properties": { "goalMinutes": { "maximum": 6000 } } }
+      ]
+    },
     "write": {
-      "description": "The body of `PUT /v1/projects/{projectId}`. `status` is optional: absent, a creation is `active` and an update keeps the current status (an archived project stays archived); `active` or `finished` sets it, which also brings an archived project back. `archived` is never written here: `DELETE` archives.",
+      "description": "The body of `PUT /v1/projects/{projectId}`. `status` is optional: absent, a creation is `active` and an update keeps the current status (an archived project stays archived); `active` or `finished` sets it, which also brings an archived project back. `archived` is never written here: `DELETE` archives. The gathered-plan fields (`kind`, `secondsPerTile`, `scopes`, `mosaic`, 150-PLAN-REUNI-MODELE) are optional: on an update, a field the body does not name is KEPT as stored (an application or a web page that predates them rewrites a gathered plan without erasing them), and `null` erases it. `goalMinutes` is refused above 6000 when the project as it will be stored has no `kind` (an ordinary plan keeps its 30 min to 100 h); with a `kind`, up to 1000000.",
       "type": "object",
       "required": [
         "target",
@@ -99,13 +208,25 @@
       "properties": {
         "status": { "enum": ["active", "finished"] },
         "target": { "$ref": "#/$defs/target" },
-        "goalMinutes": { "type": "integer", "minimum": 30, "maximum": 6000 },
+        "goalMinutes": { "type": "integer", "minimum": 30, "maximum": 1000000 },
         "place": { "$ref": "#/$defs/place" },
         "equipment": {
           "type": "object",
           "description": "The plan's equipment object (`plan.schema.json`, payload `equipment`), stored as given."
         },
-        "constraints": { "$ref": "#/$defs/constraints" }
+        "constraints": { "$ref": "#/$defs/constraints" },
+        "kind": {
+          "anyOf": [{ "$ref": "#/$defs/gatheredKind" }, { "type": "null" }]
+        },
+        "secondsPerTile": {
+          "anyOf": [{ "$ref": "#/$defs/secondsPerTile" }, { "type": "null" }]
+        },
+        "scopes": {
+          "anyOf": [{ "$ref": "#/$defs/scopes" }, { "type": "null" }]
+        },
+        "mosaic": {
+          "anyOf": [{ "$ref": "#/$defs/mosaic" }, { "type": "null" }]
+        }
       },
       "additionalProperties": false
     },
@@ -123,13 +244,26 @@
         "id": { "$ref": "#/$defs/uuid" },
         "status": { "enum": ["active", "finished"] },
         "target": { "$ref": "#/$defs/target" },
-        "goalMinutes": { "type": "integer", "minimum": 30, "maximum": 6000 },
+        "goalMinutes": { "type": "integer", "minimum": 30, "maximum": 1000000 },
         "place": { "$ref": "#/$defs/place" },
         "equipment": { "type": "object" },
         "constraints": { "$ref": "#/$defs/constraints" },
         "fromSessionIds": { "$ref": "#/$defs/idList" },
-        "fromPlanIds": { "$ref": "#/$defs/idList" }
+        "fromPlanIds": { "$ref": "#/$defs/idList" },
+        "kind": {
+          "anyOf": [{ "$ref": "#/$defs/gatheredKind" }, { "type": "null" }]
+        },
+        "secondsPerTile": {
+          "anyOf": [{ "$ref": "#/$defs/secondsPerTile" }, { "type": "null" }]
+        },
+        "scopes": {
+          "anyOf": [{ "$ref": "#/$defs/scopes" }, { "type": "null" }]
+        },
+        "mosaic": {
+          "anyOf": [{ "$ref": "#/$defs/mosaic" }, { "type": "null" }]
+        }
       },
+      "allOf": [{ "$ref": "#/$defs/ordinaryGoal" }],
       "additionalProperties": false
     },
     "idList": {
@@ -230,10 +364,14 @@
         "revision": { "type": "integer", "minimum": 1 },
         "status": { "$ref": "#/$defs/status" },
         "target": { "$ref": "#/$defs/target" },
-        "goalMinutes": { "type": "integer", "minimum": 30, "maximum": 6000 },
+        "goalMinutes": { "type": "integer", "minimum": 30, "maximum": 1000000 },
         "place": { "$ref": "#/$defs/place" },
         "equipment": { "type": "object" },
         "constraints": { "$ref": "#/$defs/constraints" },
+        "kind": { "$ref": "#/$defs/gatheredKind" },
+        "secondsPerTile": { "$ref": "#/$defs/secondsPerTile" },
+        "scopes": { "$ref": "#/$defs/scopes" },
+        "mosaic": { "$ref": "#/$defs/mosaic" },
         "createdAt": { "$ref": "#/$defs/timestamp" },
         "updatedAt": { "$ref": "#/$defs/timestamp" },
         "integrations": {
@@ -268,6 +406,7 @@
           "items": { "$ref": "#/$defs/night" }
         }
       },
+      "allOf": [{ "$ref": "#/$defs/ordinaryGoal" }],
       "additionalProperties": false
     },
     "trashResponse": {

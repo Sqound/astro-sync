@@ -449,18 +449,29 @@ impl SpaceClient {
     }
 
     /// Wakes the service, then sends one `POST` of the sign-in exactly once
-    /// (more only when the application answers `service_starting`).
+    /// (more only when the application answers `service_starting`). A
+    /// redirection that comes back is a [`SpaceError::InvalidResponse`].
     fn send_sign_in_write<B: Serialize + Sync>(
         &self,
         url: &str,
         body: &B,
     ) -> Result<HttpAnswer, SpaceError> {
-        Ok(self.http.send_once_while_starting(
+        let answer = self.http.send_once_while_starting(
             &self.base_url,
             self.http.policy().write_timeout,
             &|client: &Client| client.post(url).json(body),
             &is_service_starting,
-        )?)
+        )?;
+        // A redirection to another address is not followed with the address
+        // and the code (`portal_redirect`): it comes back here, and is no
+        // answer of the sign-in.
+        if (300..400).contains(&answer.status) {
+            return Err(SpaceError::InvalidResponse(format!(
+                "redirection ({}) not followed by a sign-in",
+                answer.status
+            )));
+        }
+        Ok(answer)
     }
 
     /// `GET /v1/space`: the space of `token` and this device. A bearer the

@@ -136,6 +136,9 @@ impl Drop for TempDir {
 #[derive(Default)]
 struct MemoryStore {
     token: RefCell<Option<String>>,
+    /// How many times a sign-out asked to forget the other addresses of the
+    /// service in the keyring.
+    others_forgotten: std::cell::Cell<usize>,
 }
 
 impl TokenStore for MemoryStore {
@@ -147,6 +150,10 @@ impl TokenStore for MemoryStore {
     fn clear(&self) -> Result<(), GuiBridgeError> {
         *self.token.borrow_mut() = None;
         Ok(())
+    }
+
+    fn forget_other_addresses(&self) {
+        self.others_forgotten.set(self.others_forgotten.get() + 1);
     }
 }
 
@@ -1030,6 +1037,10 @@ fn every_recorded_exchange_is_either_played_or_set_aside_for_a_reason() {
         "entitlements-offered-subscription",
         "entitlements-ended-subscription",
         "entitlements-payment-failed",
+        // The plans, read at each detection
+        // (`the_plans_are_read_from_every_recorded_plan_list_that_names_the_phone_of_the_night`).
+        "list-plans-night-runs-on-named-phone",
+        "list-plans-night-runs-on-unnamed-phone",
     ]
     .into_iter()
     .collect();
@@ -1187,6 +1198,10 @@ fn every_recorded_exchange_is_either_played_or_set_aside_for_a_reason() {
             "the trash of the plans is the phone's and the web's; Astro Sync deletes, restores and erases no plan",
         ),
         (
+            "open-night-with-device-model",
+            "the night a plan runs is opened by the phone that launches it (`launcherDeviceName`, its readable model): Astro Sync opens no night of a plan and sends no such field, it only creates the sessions it detects from files (`POST /v1/sessions/bulk`)",
+        ),
+        (
             "list-plans-names-deleted",
             "Astro Sync reads the plans afresh at each detection and keeps no copy: a deleted plan is simply no longer listed, and `deletedPlanIds` (additive) is for the phones' copies",
         ),
@@ -1217,6 +1232,53 @@ fn every_recorded_exchange_is_either_played_or_set_aside_for_a_reason() {
         unknown.is_empty(),
         "exchanges named here that the contract does not record: {unknown:?}"
     );
+}
+
+/* ---------------------- the plans, as the phones list them ---------------- */
+
+/// A plan whose night runs on a phone of the space carries three fields more
+/// (`executionState`, `executionSessionId`, `executionEndsAt`) and, when that
+/// phone said its model, a fourth (`executionDeviceName`). Astro Sync reads
+/// the plans (`GET /v1/plans`) to know the nights; the new fields must change
+/// nothing of what it reads, and a running night is not a session the plan
+/// was run in.
+#[test]
+fn the_plans_are_read_from_every_recorded_plan_list_that_names_the_phone_of_the_night() {
+    let transport = HttpPortalGuiTransport::with_options(fast(), WaitHooks::silent()).unwrap();
+    for id in [
+        "list-plans-night-runs-on-named-phone",
+        "list-plans-night-runs-on-unnamed-phone",
+    ] {
+        let recorded = exchange(id);
+        let bearer = recorded
+            .request_headers
+            .iter()
+            .find(|(name, _)| name == "authorization")
+            .and_then(|(_, value)| value.strip_prefix("Bearer "))
+            .unwrap_or_else(|| panic!("{id} carries no bearer"))
+            .to_string();
+        let replay = Replay::start(&[id]);
+        let answer = astro_sync_core::session_detection::service::UserDataTransport::read(
+            &transport,
+            &replay.base_url(),
+            &bearer,
+            "/v1/plans",
+        )
+        .unwrap_or_else(|error| panic!("{id}: {error:?}"));
+        replay.assert_played_exactly();
+        let plans = astro_sync_core::session_detection::service::plans_of(&answer);
+        assert_eq!(plans.len(), 1, "{id}");
+        let plan = &plans[0];
+        assert_eq!(plan.id, "5d2e7a90-3b4c-4d5e-8f60-718293a4b5c6", "{id}");
+        assert_eq!(plan.name, "Nuit du Cygne", "{id}");
+        assert_eq!(plan.evening_date, "2026-11-02", "{id}");
+        assert_eq!(plan.status, "active", "{id}");
+        assert_eq!(plan.target_ids, vec!["ngc-7000".to_string()], "{id}");
+        assert_eq!(
+            plan.session_id, None,
+            "{id}: a running night is not a finished session"
+        );
+    }
 }
 
 /* ---------------------- what the billing of the space says ---------------- */
@@ -1431,6 +1493,10 @@ fn the_whole_journey_signs_in_keeps_the_token_renames_and_detaches() {
     let detached = space::detach_computer(&client, &files, &store, &token).unwrap();
     assert!(detached.service_notified);
     assert!(store.token.borrow().is_none(), "the token is forgotten");
+    assert!(
+        store.others_forgotten.get() >= 1,
+        "and what a move of the service may have left under its other address"
+    );
     assert!(!detached.status.paired);
     assert_eq!(detached.status.space, None);
     assert_eq!(
@@ -1663,8 +1729,13 @@ fn a_service_that_ends_the_sign_in_brings_back_the_sign_in_screen_and_loses_noth
         assert_eq!(sessions.code(), end.code());
 
         // The sign-in ends: the token is forgotten, the reason kept.
+        let forgotten_before = store.others_forgotten.get();
         let status = space::end_sign_in(&files, &store, end).unwrap();
         assert!(store.token.borrow().is_none());
+        assert!(
+            store.others_forgotten.get() > forgotten_before,
+            "the other addresses of the service are forgotten too"
+        );
         assert!(!status.paired);
         assert_eq!(status.ended.as_ref().unwrap().reason, end);
         // The space is forgotten: the token, the space, its address. What is

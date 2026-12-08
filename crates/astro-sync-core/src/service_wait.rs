@@ -42,7 +42,7 @@ use reqwest::blocking::{Client, RequestBuilder};
 use serde::Serialize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 use thiserror::Error;
@@ -198,12 +198,17 @@ impl CancelToken {
 
 type EventSink = Arc<dyn Fn(ServiceEvent) + Send + Sync>;
 
+/// Told when the service answered from another of its addresses for good
+/// ([`crate::portal_redirect::ServiceMove`]).
+pub type MoveSink = Arc<dyn Fn(&crate::portal_redirect::ServiceMove) + Send + Sync>;
+
 /// What a caller hands to a transport: where to report the waiting state,
 /// and how to cancel it.
 #[derive(Clone)]
 pub struct WaitHooks {
     token: CancelToken,
     on_event: EventSink,
+    on_moved: Option<MoveSink>,
 }
 
 impl WaitHooks {
@@ -213,6 +218,7 @@ impl WaitHooks {
         Self {
             token: CancelToken::never(),
             on_event: Arc::new(|_| {}),
+            on_moved: None,
         }
     }
 
@@ -223,6 +229,31 @@ impl WaitHooks {
         Self {
             token,
             on_event: Arc::new(on_event),
+            on_moved: None,
+        }
+    }
+
+    /// Also tells `on_moved` when the service answered from another of its
+    /// addresses for good, so the saved address can follow it
+    /// ([`crate::space::adopt_moved_service`]). Called on the thread of the
+    /// request, after a complete answer; it must not fail the request.
+    #[must_use]
+    pub fn with_service_moves(
+        mut self,
+        on_moved: impl Fn(&crate::portal_redirect::ServiceMove) + Send + Sync + 'static,
+    ) -> Self {
+        self.on_moved = Some(Arc::new(on_moved));
+        self
+    }
+
+    /// No reporting and no cancelling, like [`WaitHooks::silent`], but
+    /// still telling who keeps the address of the service about a move
+    /// ([`WaitHooks::with_service_moves`]): for a call nobody is waiting on.
+    #[must_use]
+    pub fn muted(&self) -> Self {
+        Self {
+            on_moved: self.on_moved.clone(),
+            ..Self::silent()
         }
     }
 
@@ -336,6 +367,11 @@ enum AttemptFailure {
     Interrupted,
     /// Anything else (a malformed request, a redirect loop): not a wait.
     Other(String),
+    /// The service answered with a redirection, then the time limit ran
+    /// out before the next hop. Not a sleeping service (it answered); for a
+    /// write, not a confirmation either (a `303` may follow a write that was
+    /// recorded).
+    OutOfTimeAfterRedirection,
 }
 
 fn describe(error: &reqwest::Error) -> String {
@@ -368,11 +404,37 @@ fn attempt_blocking(
     client: &Client,
     build: &dyn Fn(&Client) -> RequestBuilder,
     timeout: Duration,
+    portal: &OnceLock<reqwest::Url>,
+    on_moved: Option<&MoveSink>,
 ) -> Result<HttpAnswer, AttemptFailure> {
-    let response = build(client)
+    let mut request = build(client)
         .timeout(timeout)
-        .send()
+        .build()
         .map_err(|error| classify(&error))?;
+    crate::client_language::stamp(&mut request, portal);
+    // The identity of the application is put on the request itself, not
+    // on the client: the chain of redirections is walked by hand and the
+    // header must not follow it to another party.
+    for (name, value) in crate::client_identity::headers() {
+        if let Some(name) = name {
+            request.headers_mut().entry(name).or_insert(value);
+        }
+    }
+    let crate::portal_redirect::Followed { response, moved } =
+        crate::portal_redirect::send_following(client, request, timeout).map_err(|error| {
+            match error {
+                crate::portal_redirect::RedirectError::Transport(error) => classify(&error),
+                crate::portal_redirect::RedirectError::TooMany => {
+                    AttemptFailure::Other("too many redirections".to_string())
+                }
+                crate::portal_redirect::RedirectError::Loop => {
+                    AttemptFailure::Other("a loop of redirections".to_string())
+                }
+                crate::portal_redirect::RedirectError::OutOfTime => {
+                    AttemptFailure::OutOfTimeAfterRedirection
+                }
+            }
+        })?;
     let status = response.status().as_u16();
     let retry_after_seconds = response
         .headers()
@@ -380,6 +442,12 @@ fn attempt_blocking(
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.trim().parse::<u64>().ok());
     let body = response.bytes().map_err(|error| classify(&error))?.to_vec();
+    // The service answered, in full, from its new address: whoever keeps the
+    // address is told. What it does with it (and whether it fails) never
+    // changes this answer.
+    if let (Some(moved), Some(on_moved)) = (moved, on_moved) {
+        on_moved(&moved);
+    }
     Ok(HttpAnswer {
         status,
         body,
@@ -405,6 +473,9 @@ impl Notice {
 /// The patient HTTP client. See the module documentation.
 pub struct PatientHttp {
     client: Client,
+    /// The origin of the portal this client talks to (the first request's),
+    /// the only one the application's language is announced to.
+    portal: Arc<OnceLock<reqwest::Url>>,
     policy: WakePolicy,
     hooks: WaitHooks,
     answered: Mutex<Option<Instant>>,
@@ -419,11 +490,12 @@ impl PatientHttp {
         // application is on every request (see `client_identity`).
         let client = Client::builder()
             .connect_timeout(policy.connect_timeout)
-            .default_headers(crate::client_identity::headers())
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|error| error.to_string())?;
         Ok(Self {
             client,
+            portal: Arc::new(OnceLock::new()),
             policy,
             hooks,
             answered: Mutex::new(None),
@@ -502,6 +574,11 @@ impl PatientHttp {
                 Err(AttemptFailure::Connect(detail) | AttemptFailure::Other(detail)) => {
                     return Err(HttpFailure::Unreachable(detail));
                 }
+                Err(AttemptFailure::OutOfTimeAfterRedirection) => {
+                    return Err(HttpFailure::Unreachable(
+                        "the time limit ran out between two redirections".to_string(),
+                    ));
+                }
                 Err(AttemptFailure::NoAnswer(detail)) => {
                     if self.answered_within(AWAKE_WINDOW) {
                         // The service answered a moment ago: this is a slow
@@ -534,11 +611,19 @@ impl PatientHttp {
     ) -> Result<Result<HttpAnswer, AttemptFailure>, HttpFailure> {
         let (sender, receiver) = mpsc::channel();
         let client = self.client.clone();
+        let portal = Arc::clone(&self.portal);
         let build = Arc::clone(build);
+        let on_moved = self.hooks.on_moved.clone();
         thread::Builder::new()
             .name("astro-sync-request".to_string())
             .spawn(move || {
-                let _ = sender.send(attempt_blocking(&client, &*build, timeout));
+                let _ = sender.send(attempt_blocking(
+                    &client,
+                    &*build,
+                    timeout,
+                    &portal,
+                    on_moved.as_ref(),
+                ));
             })
             .map_err(|error| HttpFailure::Unreachable(error.to_string()))?;
         loop {
@@ -622,7 +707,15 @@ impl PatientHttp {
         // must never run inside an asynchronous runtime's worker.
         let outcome = thread::scope(|scope| {
             scope
-                .spawn(|| attempt_blocking(&self.client, build, timeout))
+                .spawn(|| {
+                    attempt_blocking(
+                        &self.client,
+                        build,
+                        timeout,
+                        &self.portal,
+                        self.hooks.on_moved.as_ref(),
+                    )
+                })
                 .join()
         })
         .unwrap_or(Err(AttemptFailure::Interrupted));
@@ -637,9 +730,11 @@ impl PatientHttp {
             Err(AttemptFailure::Connect(detail) | AttemptFailure::Other(detail)) => {
                 Err(HttpFailure::Unreachable(detail))
             }
-            Err(AttemptFailure::NoAnswer(_) | AttemptFailure::Interrupted) => {
-                Err(HttpFailure::Wait(ServiceWaitError::NotConfirmed))
-            }
+            Err(
+                AttemptFailure::NoAnswer(_)
+                | AttemptFailure::Interrupted
+                | AttemptFailure::OutOfTimeAfterRedirection,
+            ) => Err(HttpFailure::Wait(ServiceWaitError::NotConfirmed)),
         }
     }
 

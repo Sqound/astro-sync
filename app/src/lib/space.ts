@@ -432,7 +432,7 @@ export function splitTemplate(template: string): TemplatePart[] {
   return parts;
 }
 
-/** « portal.planastro.space »: the address of the space on the web, without
+/** « portal.omnastro.space »: the address of the space on the web, without
  * what a person need not read. */
 export function hostOf(url: string): string {
   try {

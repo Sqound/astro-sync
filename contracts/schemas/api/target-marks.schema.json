@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astroportal.invalid/schemas/api/target-marks.schema.json",
+  "title": "Astro Portal target marks",
+  "description": "Per-user marks of the catalogue's targets (packages/portal/src/persistence/target-favorite-repository.js, migration 163): `dismissed`, a target the suggestions no longer offer (« Retirées », never left out of a typed search), and `done`, a target marked done by hand, without a plan (« Déjà faites »). Each mark is in one mode, `photo` or `visual`, the two independent. A device bearer only. GET /v1/target-marks answers `marks`; PUT /v1/target-marks/{targetId} takes `setMarkBody` (idempotent: a mark set again keeps its first date) and answers `marks`; POST /v1/target-marks takes `importRequest` (additive, idempotent) and answers `importResponse`. A change is signalled in the `favorites` domain.",
+  "$defs": {
+    "mark": {
+      "type": "object",
+      "required": ["targetId", "kind", "mode", "markedAt"],
+      "properties": {
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kind": { "enum": ["dismissed", "done"] },
+        "mode": { "enum": ["photo", "visual"] },
+        "markedAt": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "marks": {
+      "type": "object",
+      "required": ["marks"],
+      "properties": {
+        "marks": { "type": "array", "items": { "$ref": "#/$defs/mark" } }
+      },
+      "additionalProperties": false
+    },
+    "setMarkBody": {
+      "type": "object",
+      "required": ["kind", "mode", "marked"],
+      "properties": {
+        "kind": { "enum": ["dismissed", "done"] },
+        "mode": { "enum": ["photo", "visual"] },
+        "marked": { "type": "boolean" },
+        "markedAt": { "type": "string", "maxLength": 40 }
+      },
+      "additionalProperties": false
+    },
+    "importRequest": {
+      "type": "object",
+      "required": ["action", "items"],
+      "properties": {
+        "action": { "const": "import" },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "required": ["targetId", "kind", "mode"],
+            "properties": {
+              "targetId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "kind": { "enum": ["dismissed", "done"] },
+              "mode": { "enum": ["photo", "visual"] },
+              "markedAt": { "type": "string", "maxLength": 40 }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "importResponse": {
+      "type": "object",
+      "required": ["marks", "imported"],
+      "properties": {
+        "marks": { "type": "array", "items": { "$ref": "#/$defs/mark" } },
+        "imported": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["targetId", "kind", "mode", "status"],
+            "properties": {
+              "targetId": { "type": "string" },
+              "kind": { "enum": ["dismissed", "done"] },
+              "mode": { "enum": ["photo", "visual"] },
+              "status": { "enum": ["added", "kept", "unknown_target"] }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/marks" },
+    { "$ref": "#/$defs/setMarkBody" },
+    { "$ref": "#/$defs/importRequest" },
+    { "$ref": "#/$defs/importResponse" }
+  ]
+}

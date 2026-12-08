@@ -239,11 +239,7 @@ fn choose_session<'a>(
     }
     // Between two windows, or outside both: the nearest, to review.
     let gap = |a: f64, b: f64| {
-        if end < a {
-            a - end
-        } else {
-            start - b
-        }
+        if end < a { a - end } else { start - b }
     };
     let nearest = windows
         .iter()

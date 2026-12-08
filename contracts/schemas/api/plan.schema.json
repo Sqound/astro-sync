@@ -268,6 +268,17 @@
         "executionSessionId": {
           "description": "Additive, read-only: the open session behind `executionState`; present exactly when `executionState` is.",
           "$ref": "#/$defs/uuid"
+        },
+        "executionEndsAt": {
+          "description": "Additive, read-only: when the night behind `executionState` is over, the local noon that follows the last sign of life of the session (its start or latest event; local noon to local noon at the longitude of its place, UTC noon without one). Past it, the service no longer serves `executionState`, even if nobody closed the session. Present when `executionState` is.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "executionDeviceName": {
+          "description": "Additive, read-only (144-TELEPHONE-LANCEUR): the readable model of the phone that carries out the night behind `executionState` (« iPhone 16 Pro »), as that phone gave it when it opened or resumed the session (`launcherDeviceName`, session.schema.json), cleaned by the service. Present only with `executionState` and only when the phone said it: ABSENT for a night opened by an application that does not send it, and a reader then keeps its sentence without a name. Never the name the person gave the device.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
         }
       },
       "additionalProperties": false

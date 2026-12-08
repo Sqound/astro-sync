@@ -45,5 +45,17 @@ walkdir = "2"
 # deflate only (pure Rust: flate2's miniz_oxide), no encryption, no other codec.
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
+[features]
+# The registration of loopback origins as an address of our service
+# (`known_service::trust_loopback_for_tests`), for the tests that run local
+# servers. Never enabled by the command line or the application: the shipped
+# program has no way to trust another address.
+test-support = []
+
+[dev-dependencies]
+# The integration tests (`tests/`) see this crate as an outside crate: they
+# turn the test support on for themselves only.
+astro-sync-core = { path = ".", features = ["test-support"] }
+
 [lints]
 workspace = true

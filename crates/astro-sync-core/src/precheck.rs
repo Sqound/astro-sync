@@ -16,6 +16,7 @@
 //!   `capture.variant_limit` nor `capture.count_limit`. It never creates a
 //!   capture: a target with nothing to attach it to keeps it on the computer.
 //!   Bytes the space holds as a file are "already online" ([`Decision::FileOnline`]).
+//!
 //! A **progression image** is the history of its
 //!   target's capture -- the one this sending creates, or the one online --
 //!   with the role `progression`: never a capture of its own, never a

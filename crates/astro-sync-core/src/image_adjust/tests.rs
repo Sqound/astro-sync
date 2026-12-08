@@ -1297,7 +1297,7 @@ fn a_saved_setting_never_carries_a_turn() {
         values: values(),
     })
     .unwrap();
-    assert!(saved.to_string().find("quarterTurns").is_none());
+    assert!(!saved.to_string().contains("quarterTurns"));
 }
 
 fn with_spikes(strength: f64, reach: f64) -> AdjustValues {

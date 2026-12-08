@@ -12,7 +12,7 @@
 //! 2. **ASTAP** ([`solve_with_astap`], the default, `source: astap`), hinted
 //!    by the target's position and the scale when known, given the image as
 //!    an uncompressed 16-bit mono FITS whose background is levelled
-//! ([`input`]: a deep stack never solved as it was).
+//!    ([`input`]: a deep stack never solved as it was).
 //! 3. **astrometry.net** ([`solve_with_astrometry_net`], when the person chose
 //!    it, `source: astrometry-net`).
 //!

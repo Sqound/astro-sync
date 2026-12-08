@@ -57,16 +57,21 @@ pub use client::{
     SpaceCreation, SpaceInfo,
 };
 pub use state::{
-    DetachOutcome, RenameOutcome, SignInEndedNotice, SpaceFiles, SpaceLink, SpaceRecord,
-    SpaceStatus, SystemTokenStore, TokenStore, complete_sign_in, default_device_name,
-    detach_computer, device_name_for, end_sign_in, ends_this_sign_in, is_hosted_service,
-    load_or_create_installation_id, load_record, machine_name, refresh_space, rename_computer,
-    save_record, service_url, space_status, write_token_file,
+    AccountTokens, DetachOutcome, RenameOutcome, SignInEndedNotice, SpaceFiles, SpaceLink,
+    SpaceRecord, SpaceStatus, SystemAccountTokens, SystemTokenStore, TokenStore,
+    adopt_moved_service, complete_sign_in, default_device_name, detach_computer, device_name_for,
+    end_sign_in, ends_this_sign_in, is_hosted_service, load_or_create_installation_id, load_record,
+    machine_name, recover_moved_token, refresh_space, rename_computer, save_record, service_url,
+    space_status, write_token_file,
 };
 
 /// The hosted service, the default of a person who has not chosen a private
-/// server.
-pub const HOSTED_SERVICE_ORIGIN: &str = "https://portal.planastro.space";
+/// server: the address in force of our service
+/// ([`crate::known_service`]). Only a new installation (no address saved)
+/// and the command line without `--portal` use it: an address already saved
+/// (`https://portal.planastro.space`) is kept, and follows the service when
+/// it answers from its new address for good ([`adopt_moved_service`]).
+pub const HOSTED_SERVICE_ORIGIN: &str = "https://portal.omnastro.space";
 
 /// The `device.application` Astro Sync announces itself with.
 pub const SYNC_APPLICATION: &str = "sync";

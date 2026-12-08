@@ -7,7 +7,7 @@ use std::io::{Read, Write};
 const ON: ReportingPolicy = ReportingPolicy {
     switch_on_screen: true,
 };
-const HOSTED: &str = "https://portal.planastro.space";
+const HOSTED: &str = "https://portal.omnastro.space";
 
 fn files_in(dir: &TempDir) -> ErrorReportFiles {
     ErrorReportFiles {
@@ -133,7 +133,14 @@ fn a_private_server_never_gets_a_report() {
 fn the_hosted_service_is_the_default_and_an_address_with_a_slash_is_the_same() {
     let dir = TempDir::new("error-report-hosted");
     let files = files_in(&dir);
-    for service in [None, Some(HOSTED), Some("https://portal.planastro.space/")] {
+    for service in [
+        None,
+        Some(HOSTED),
+        Some("https://portal.omnastro.space/"),
+        // An installation still saved at the old address of the service.
+        Some("https://portal.planastro.space"),
+        Some("https://portal.planastro.space/"),
+    ] {
         configure(&files, service, Some(true));
         assert!(reporting_allowed(&files, ON), "{service:?}");
     }
@@ -445,6 +452,19 @@ fn the_http_transport_posts_the_batch_and_maps_the_answers() {
             client_identity::value().to_ascii_lowercase()
         )),
         "{first}"
+    );
+    // The language of the window, as one tag. It is the process-wide one,
+    // which another test of the crate changes while this one runs (`fr`,
+    // `zh-Hant`...): any valid tag is right, compared without case since the
+    // request was lowered above.
+    let language = first
+        .lines()
+        .find_map(|line| line.strip_prefix("accept-language: "))
+        .unwrap_or_else(|| panic!("no language in {first}"));
+    assert!(
+        crate::client_language::normalize(language)
+            .is_some_and(|tag| tag.eq_ignore_ascii_case(language.trim())),
+        "{language}"
     );
 }
 

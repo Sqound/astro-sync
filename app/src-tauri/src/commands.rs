@@ -64,6 +64,25 @@ pub(crate) fn service_wait<R: Runtime>(app: &AppHandle<R>) -> (ServiceWait, Wait
     let hooks = WaitHooks::new(waiting.control.token(), move |event: ServiceEvent| {
         let _ = handle.emit(SERVICE_EVENT, event);
     });
+    // Our service answered from its new address for good: the saved address
+    // follows it, token and space kept (`space::adopt_moved_service`). A
+    // failure changes nothing for the request; the next one tries again.
+    let hooks = match paths::resolve(app) {
+        Ok(paths) => {
+            let files = paths.space_files();
+            let tokens = space::SystemAccountTokens {
+                token_path: paths.device_token.clone(),
+            };
+            hooks.with_service_moves(move |moved| {
+                if let Err(error) = space::adopt_moved_service(&files, &tokens, moved) {
+                    eprintln!(
+                        "astro-sync: the new address of the service is not saved yet: {error}"
+                    );
+                }
+            })
+        }
+        Err(_) => hooks,
+    };
     (waiting, hooks)
 }
 
@@ -174,10 +193,33 @@ pub fn settings_get(app: AppHandle) -> Result<GuiSettings, CommandError> {
 }
 
 #[tauri::command]
-pub fn settings_set(app: AppHandle, settings: GuiSettings) -> Result<GuiSettings, CommandError> {
-    let paths = paths::resolve(&app)?;
-    gui_bridge::save_settings(&paths.settings, &settings)?;
-    Ok(settings)
+pub async fn settings_set(
+    app: AppHandle,
+    settings: GuiSettings,
+) -> Result<GuiSettings, CommandError> {
+    // Off the main thread: the lock of the settings may be held a moment by
+    // a sign-in or an adoption that talks to the keyring, and the window
+    // must never wait for it.
+    run_blocking(move || {
+        let paths = paths::resolve(&app)?;
+        // Merged with what is on disk, under the lock of every write of the
+        // settings: a copy the window read before the address of the service
+        // moved never brings the old address back. What was saved is returned.
+        Ok(gui_bridge::save_settings_from_window(
+            &paths.settings,
+            settings,
+        )?)
+    })
+    .await
+}
+
+/// The language the window shows now, said to the portal in the standard
+/// `Accept-Language` header of every request (`client_language`). The window
+/// calls it at start-up and at every change of language. A tag that is not
+/// one short BCP 47 tag is ignored: the previous language stays.
+#[tauri::command]
+pub fn ui_language_set(language: String) {
+    astro_sync_core::client_language::set(&language);
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -222,6 +264,7 @@ pub async fn device_pair<R: Runtime>(
         let (waiting, hooks) = service_wait(&app);
         let transport = HttpPortalGuiTransport::with_options(waiting.patient, hooks)?;
         let token = gui_bridge::claim_device(&transport, &portal_url, &code, &device_label)?;
+        let _settings = gui_bridge::hold_settings();
         // The keyring account: see `gui_bridge`'s "Device token storage" note
         // for why it's the portal URL rather than, say, the device label.
         gui_bridge::save_device_token(&paths.device_token, &portal_url, &token)?;
@@ -241,12 +284,18 @@ pub async fn device_pair<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn device_unpair(app: AppHandle) -> Result<(), CommandError> {
-    let paths = paths::resolve(&app)?;
-    let settings = gui_bridge::load_settings(&paths.settings)?;
-    gui_bridge::clear_device_token(&paths.device_token, settings.portal_url.as_deref())?;
-    space::save_record(&paths.space_record, &SpaceRecord::default())?;
-    Ok(())
+pub async fn device_unpair(app: AppHandle) -> Result<(), CommandError> {
+    // Off the main thread: it takes the lock of the settings and calls the
+    // keyring.
+    run_blocking(move || {
+        let paths = paths::resolve(&app)?;
+        let _settings = gui_bridge::hold_settings();
+        let settings = gui_bridge::load_settings(&paths.settings)?;
+        gui_bridge::clear_device_token(&paths.device_token, settings.portal_url.as_deref())?;
+        space::save_record(&paths.space_record, &SpaceRecord::default())?;
+        Ok(())
+    })
+    .await
 }
 
 /* ------------------------------ Capabilities ----------------------------- */
@@ -316,7 +365,7 @@ pub async fn capabilities<R: Runtime>(
             &waiting.patient,
             &waiting.background,
         );
-        let hooks = if announce { hooks } else { WaitHooks::silent() };
+        let hooks = if announce { hooks } else { hooks.muted() };
         let transport = HttpPortalGuiTransport::with_options(policy, hooks)?;
         let (capabilities, standing) = match gui_bridge::refresh_capabilities(
             &transport,
@@ -1081,7 +1130,7 @@ fn space_client<R: Runtime>(
 ) -> Result<SpaceClient, CommandError> {
     let (waiting, hooks) = service_wait(app);
     let (policy, hooks) = if background {
-        (waiting.background, WaitHooks::silent())
+        (waiting.background, hooks.muted())
     } else {
         (waiting.patient, hooks)
     };
@@ -1233,6 +1282,12 @@ pub async fn space_verify_code<R: Runtime>(
         let device = DeviceIdentity::for_installation(&files, &sign_in_name(&settings))?;
         let client = space_client(&app, &base_url, false)?;
         let signed_in = client.verify_code(&email, &code, &device)?;
+        // Sent to the old address of the service, the verification may have
+        // been answered from the new one: the move is remembered by the
+        // process and adopted while it was answered, before the sign-in is
+        // written here under the old address. That state is consistent (both
+        // addresses are the same service), and the next request goes to the
+        // new address at once, reports the move and adopts it again.
         let store = SystemTokenStore::new(paths.device_token.clone(), base_url.clone());
         let status = space::complete_sign_in(&files, &store, &base_url, &signed_in)?;
         // What a previous space granted is not this one's.

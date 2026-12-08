@@ -3,6 +3,31 @@
 All notable changes to Astro Sync are documented in this file. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 1.3.0 (2026-12-09)
+
+- The service is now called OmnAstro. New installations use
+  `https://portal.omnastro.space`. Addresses already saved are kept, and when
+  the service answers from its new address with a permanent redirection, Astro
+  Sync moves the space to the new address by itself: the device token, the
+  space and the settings follow, and the old entry of the keychain is forgotten.
+- Astro Sync now tells the portal which language its window is shown in, in the
+  standard `Accept-Language` header of its requests to the portal, so that the
+  service answers in that language. Nothing else is sent, and requests to other
+  servers do not carry it.
+- Redirections are followed with more care. Between the known addresses of the
+  service (portal and portal-staging, under omnastro.space and
+  planastro.space), a redirection keeps the request whole. Toward any other
+  address, only a read without a token or a body is followed, without the
+  language or the identity of the application. A request that carries the
+  device token, and any request that sends data (an e-mail address, a sign-in
+  or pairing code, a file), is not followed there, and the redirection ends the
+  request with an error. A redirection from `https` to `http` is never followed.
+- An upload cut while it was being sent to the old address is sent again once
+  to the new address, only after the move of the service is confirmed.
+- The settings are written through a temporary file under one lock, so a window
+  left open never brings back an old address. The window no longer waits while
+  the keychain is read.
+
 ## 1.2.0 (2026-11-21)
 
 - The folder of each target is now split in two: `input/` for what you give

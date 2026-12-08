@@ -671,6 +671,7 @@ mod tests {
         match cli.command {
             Command::SignIn(args) => {
                 assert_eq!(args.portal, HOSTED_SERVICE_ORIGIN);
+                assert_eq!(args.portal, "https://portal.omnastro.space");
                 assert_eq!(args.token, PathBuf::from("/tmp/token.txt"));
                 assert_eq!(args.email.as_deref(), Some("vous@exemple.fr"));
                 assert!(!args.send_only && !args.verify_only && !args.json);

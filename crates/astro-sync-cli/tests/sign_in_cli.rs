@@ -536,3 +536,75 @@ fn a_pairing_code_cannot_be_given_as_an_argument() {
     assert!(!dir.join("t.txt").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A service whose writes answer `308` to another origin (another port,
+/// another host), which would hand out a token: the sign-in and the pairing
+/// do not follow, fail, and leave no token file; nothing reaches the other
+/// origin.
+#[test]
+fn a_redirection_of_a_write_to_another_origin_fails_and_leaves_no_token() {
+    let dir = unique_temp_dir("moved");
+    let other = FakeService::start(Wake::Instant, |_| {
+        fake_service::Reply::Json(
+            200,
+            format!(r#"{{"deviceToken":"{TOKEN}","created":true}}"#),
+        )
+    });
+    let elsewhere = format!("http://localhost:{}", other.port());
+    for (sign_in, script) in [
+        (
+            r#"{"method":"email-code","spaceCreation":"open"}"#,
+            "sign-in",
+        ),
+        (r#"{"method":"pairing"}"#, "pair"),
+    ] {
+        let elsewhere = elsewhere.clone();
+        let announcement = format!(
+            r#"{{"service":"astro-portal","apiVersion":1,"version":"1.0.0","signIn":{sign_in}}}"#
+        );
+        let portal = FakeService::start(Wake::Instant, move |request| {
+            if request.method == "POST" {
+                fake_service::Reply::JsonWith(
+                    308,
+                    vec![(
+                        "Location".to_string(),
+                        format!("{elsewhere}{}", request.path),
+                    )],
+                    String::new(),
+                )
+            } else {
+                fake_service::Reply::Json(200, announcement.clone())
+            }
+        });
+        let token = dir.join(format!("{script}-token.txt"));
+        let token_arg = token.to_string_lossy().into_owned();
+        let portal_url = portal.base_url();
+        let output = if script == "pair" {
+            astro_sync(
+                &[
+                    "pair",
+                    "--portal",
+                    &portal_url,
+                    "--token",
+                    &token_arg,
+                    "--device-name",
+                    "Bureau",
+                ],
+                "abcd2345\n",
+            )
+        } else {
+            let mut args = sign_in_args(&portal_url, &token_arg);
+            args.push("--verify-only");
+            astro_sync(&args, &format!("{CODE}\n"))
+        };
+        assert!(!output.status.success(), "{script}: {}", shown(&output));
+        assert!(!token.exists(), "{script}: a token file was written");
+        assert!(
+            shown(&output).contains("unexpected") || shown(&output).contains("unreadable"),
+            "{script}: {}",
+            shown(&output)
+        );
+    }
+    assert!(other.requests().is_empty(), "a code reached another origin");
+    let _ = std::fs::remove_dir_all(&dir);
+}
