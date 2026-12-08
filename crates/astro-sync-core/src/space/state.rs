@@ -53,6 +53,11 @@ pub trait TokenStore {
     fn save(&self, token: &str) -> Result<(), GuiBridgeError>;
     /// Forgets the token. Nothing to forget is not an error.
     fn clear(&self) -> Result<(), GuiBridgeError>;
+    /// Forgets, in the system keyring, what is kept under the other
+    /// addresses of the same part of our service: what a move of the
+    /// service may have left there ([`adopt_moved_service`]). Called by every
+    /// sign-out. Best effort.
+    fn forget_other_addresses(&self);
 }
 
 /// The store of a pairing: the system keyring under the address of the
@@ -80,6 +85,10 @@ impl TokenStore for SystemTokenStore {
 
     fn clear(&self) -> Result<(), GuiBridgeError> {
         gui_bridge::clear_device_token(&self.token_path, Some(&self.account))
+    }
+
+    fn forget_other_addresses(&self) {
+        gui_bridge::forget_other_addresses(&self.account);
     }
 }
 
@@ -154,7 +163,7 @@ pub fn save_record(path: &Path, record: &SpaceRecord) -> Result<(), SpaceError> 
     }
     ensure_parent(path)?;
     let json = serde_json::to_string_pretty(record).expect("a space record always serialises");
-    fs::write(path, json).map_err(|source| io_error(path, source))
+    gui_bridge::write_whole(path, json.as_bytes()).map_err(|source| io_error(path, source))
 }
 
 fn is_valid_installation_id(candidate: &str) -> bool {
@@ -286,10 +295,18 @@ pub fn is_hosted_service(url: &str) -> bool {
     same_service(url, HOSTED_SERVICE_ORIGIN)
 }
 
-fn same_service(left: &str, right: &str) -> bool {
+/// The same address, written alike (case, a final `/`).
+fn same_address(left: &str, right: &str) -> bool {
     left.trim()
         .trim_end_matches('/')
         .eq_ignore_ascii_case(right.trim().trim_end_matches('/'))
+}
+
+/// The same address, or two addresses of the same part of our own service
+/// (`https://portal.planastro.space` and `https://portal.omnastro.space`, see
+/// [`crate::known_service`]).
+fn same_service(left: &str, right: &str) -> bool {
+    same_address(left, right) || crate::known_service::same_known_service_text(left, right)
 }
 
 /// The address of the service the application points at: the saved one, else
@@ -345,6 +362,7 @@ pub fn complete_sign_in(
     signed_in: &SignedIn,
 ) -> Result<SpaceStatus, SpaceError> {
     let portal_url = portal_url.trim();
+    let _settings = gui_bridge::hold_settings();
     store.save(signed_in.device_token.expose())?;
     let mut settings = gui_bridge::load_settings(&files.settings)?;
     settings.portal_url = Some(portal_url.to_string());
@@ -364,6 +382,156 @@ pub fn complete_sign_in(
     space_status(files, true)
 }
 
+/// Where the device token of each address of the service is kept, behind a
+/// trait so [`adopt_moved_service`] can be played without a real keyring.
+pub trait AccountTokens {
+    /// The token kept for `account` (an address of the service), if any.
+    fn load(&self, account: &str) -> Result<Option<String>, GuiBridgeError>;
+    fn save(&self, account: &str, token: &str) -> Result<(), GuiBridgeError>;
+    /// The token of `account` in the system keyring only, never the
+    /// fallback file (which belongs to the address in force and must not be
+    /// moved under another account by this read).
+    fn load_in_keyring(&self, account: &str) -> Option<String>;
+    /// Forgets the token of `account` in the system keyring only, never in
+    /// the fallback file (which has no account: it holds the token of the
+    /// address in force). Best effort.
+    fn forget_in_keyring(&self, account: &str);
+}
+
+/// The system keyring, the owner-only file as a fallback
+/// ([`gui_bridge::load_device_token`]).
+#[derive(Debug, Clone)]
+pub struct SystemAccountTokens {
+    pub token_path: PathBuf,
+}
+
+impl AccountTokens for SystemAccountTokens {
+    fn load(&self, account: &str) -> Result<Option<String>, GuiBridgeError> {
+        gui_bridge::load_device_token(&self.token_path, account)
+    }
+
+    fn save(&self, account: &str, token: &str) -> Result<(), GuiBridgeError> {
+        gui_bridge::save_device_token(&self.token_path, account, token)
+    }
+
+    fn load_in_keyring(&self, account: &str) -> Option<String> {
+        gui_bridge::keyring_token(account)
+    }
+
+    fn forget_in_keyring(&self, account: &str) {
+        gui_bridge::forget_keyring_token(account);
+    }
+}
+
+/// Our service answered from another of its addresses for good
+/// ([`crate::portal_redirect::ServiceMove`]): the address saved on this
+/// computer follows it, **without losing the sign-in**. Nothing is done
+/// (`Ok(false)`) unless the saved address is exactly the one the request was
+/// sent to and the new one is an address **in force** of the same part of
+/// our service ([`crate::known_service::is_in_force`]): a move back to the
+/// old domain is never kept.
+///
+/// Under the lock of every write of the settings and of the record
+/// ([`gui_bridge::hold_settings`]): a sign-out, a sign-in or the window
+/// never interleave with it.
+///
+/// The steps keep a usable state at every moment:
+/// 1. the token of the old address is saved under the new one (the keyring
+///    account is the address); if that fails, nothing else changes;
+/// 2. the record of the space takes the new address (a whole-file write);
+///    until step 3, the old address in the settings still finds its link,
+///    since both are addresses of the same service;
+/// 3. the settings take the new address (a whole-file write): from now on
+///    every request goes there with the same token;
+/// 4. the keyring entry of the old address is forgotten (best effort).
+///
+/// On an error the request that saw the move has succeeded anyway; the next
+/// request sent to the old address goes to the new one (the process
+/// remembers the move, [`crate::portal_redirect`]), reports the move again
+/// and calls this again. An entry of the old address left in the keyring by
+/// a stop between steps 3 and 4 is taken back and forgotten at the next start
+/// ([`recover_moved_token`]) and at every sign-out.
+pub fn adopt_moved_service(
+    files: &SpaceFiles,
+    tokens: &dyn AccountTokens,
+    moved: &crate::portal_redirect::ServiceMove,
+) -> Result<bool, SpaceError> {
+    let _settings = gui_bridge::hold_settings();
+    let mut settings = gui_bridge::load_settings(&files.settings)?;
+    let saved = service_url(&settings);
+    if !same_address(&saved, &moved.from)
+        || same_address(&saved, &moved.to)
+        || !crate::known_service::same_known_service_text(&moved.from, &moved.to)
+        || !crate::known_service::is_in_force_text(&moved.to)
+    {
+        return Ok(false);
+    }
+    let token = tokens.load(&saved)?;
+    if let Some(token) = &token {
+        tokens.save(&moved.to, token)?;
+    }
+    let mut record = load_record(&files.record)?;
+    if let Some(link) = record.link.as_mut()
+        && same_address(&link.portal_url, &saved)
+    {
+        link.portal_url.clone_from(&moved.to);
+        save_record(&files.record, &record)?;
+    }
+    settings.portal_url = Some(moved.to.clone());
+    gui_bridge::save_settings(&files.settings, &settings)?;
+    if token.is_some() {
+        tokens.forget_in_keyring(&saved);
+    }
+    Ok(true)
+}
+
+/// At start-up: an entry left in the system keyring under another address of
+/// the same part of our service as the saved one (the application was
+/// stopped between steps 3 and 4 of [`adopt_moved_service`]) is forgotten.
+/// **No token is copied**: an adoption writes the token under the new
+/// address (step 1) before the settings name it, so the saved address has
+/// its own already, and a sign-in the person ended (detached, signed out)
+/// must not come back. Returns whether an entry was found. A private server
+/// is never touched.
+///
+/// The slow part (the keyring) does not hold [`gui_bridge::hold_settings`]:
+/// the entries are looked for first, then, under the lock, the saved address
+/// is read again and the entries are forgotten only if it is still the same.
+pub fn recover_moved_token(
+    files: &SpaceFiles,
+    tokens: &dyn AccountTokens,
+) -> Result<bool, SpaceError> {
+    let saved_address = || -> Result<Option<String>, SpaceError> {
+        let settings = gui_bridge::load_settings(&files.settings)?;
+        Ok(settings
+            .portal_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+            .map(str::to_string))
+    };
+    let Some(saved) = saved_address()? else {
+        return Ok(false);
+    };
+    let found: Vec<String> = crate::known_service::other_addresses(&saved)
+        .into_iter()
+        .filter(|other| tokens.load_in_keyring(other).is_some())
+        .collect();
+    if found.is_empty() {
+        return Ok(false);
+    }
+    let _settings = gui_bridge::hold_settings();
+    if saved_address()?.as_deref() != Some(saved.as_str()) {
+        // An adoption or a sign-in moved the address meanwhile: what was
+        // found may now be the entry in use. Nothing is forgotten.
+        return Ok(false);
+    }
+    for other in &found {
+        tokens.forget_in_keyring(other);
+    }
+    Ok(true)
+}
+
 /// The service ended the sign-in (`device_detached`, `space_deleted`): the
 /// token is forgotten and the reason kept for the sign-in screen. **Nothing
 /// else is touched** -- not the folders associated with sessions, not the
@@ -374,7 +542,9 @@ pub fn end_sign_in(
     store: &dyn TokenStore,
     end: SignInEnd,
 ) -> Result<SpaceStatus, SpaceError> {
+    let settings_lock = gui_bridge::hold_settings();
     store.clear()?;
+    store.forget_other_addresses();
     save_record(
         &files.record,
         &SpaceRecord {
@@ -385,6 +555,7 @@ pub fn end_sign_in(
             }),
         },
     )?;
+    drop(settings_lock);
     space_status(files, false)
 }
 
@@ -410,6 +581,7 @@ pub fn refresh_space(
 ) -> Result<SpaceStatus, SpaceError> {
     match client.current_space(token) {
         Ok(current) => {
+            let settings_lock = gui_bridge::hold_settings();
             let settings = gui_bridge::load_settings(&files.settings)?;
             let record = load_record(&files.record)?;
             let previous_device = record.link.as_ref().map(|link| link.device.clone());
@@ -426,6 +598,7 @@ pub fn refresh_space(
                     },
                 )?;
             }
+            drop(settings_lock);
             space_status(files, true)
         }
         Err(error) => {
@@ -467,16 +640,15 @@ pub fn rename_computer(
     name: &str,
 ) -> Result<RenameOutcome, SpaceError> {
     let name = normalize_device_name(name)?;
-    let mut settings = gui_bridge::load_settings(&files.settings)?;
-    let mut record = load_record(&files.record)?;
-    let mut service_updated = false;
-    if let Some(link) = record.link.as_mut() {
-        match client.rename_device(token, &link.device.id, &name) {
-            Ok(device) => {
-                link.device = device;
-                service_updated = true;
-            }
-            Err(error) if route_not_answered_yet(&error) => link.device.name = name.clone(),
+    let device_id = load_record(&files.record)?.link.map(|link| link.device.id);
+    // The request first, then the files read again under the lock: the
+    // request itself may have moved the saved address
+    // ([`adopt_moved_service`]), which a copy read before it would undo.
+    let mut renamed = None;
+    if let Some(device_id) = &device_id {
+        match client.rename_device(token, device_id, &name) {
+            Ok(device) => renamed = Some((device, true)),
+            Err(error) if route_not_answered_yet(&error) => {}
             Err(error) => {
                 if let Some(end) = error.sign_in_end() {
                     end_sign_in(files, store, end)?;
@@ -484,12 +656,26 @@ pub fn rename_computer(
                 return Err(error);
             }
         }
+    }
+    let settings_lock = gui_bridge::hold_settings();
+    let mut settings = gui_bridge::load_settings(&files.settings)?;
+    let mut record = load_record(&files.record)?;
+    let mut service_updated = false;
+    if let Some(link) = record.link.as_mut() {
+        match renamed {
+            Some((device, updated)) => {
+                link.device = device;
+                service_updated = updated;
+            }
+            None => link.device.name = name.clone(),
+        }
         settings.device_label = Some(link.device.name.clone());
     } else {
         settings.device_label = Some(name);
     }
     gui_bridge::save_settings(&files.settings, &settings)?;
     save_record(&files.record, &record)?;
+    drop(settings_lock);
     Ok(RenameOutcome {
         status: space_status(files, true)?,
         service_updated,
@@ -533,8 +719,11 @@ pub fn detach_computer(
             Err(_) => {}
         }
     }
+    let settings_lock = gui_bridge::hold_settings();
     store.clear()?;
+    store.forget_other_addresses();
     save_record(&files.record, &SpaceRecord::default())?;
+    drop(settings_lock);
     Ok(DetachOutcome {
         status: space_status(files, false)?,
         service_notified,
@@ -589,6 +778,7 @@ mod tests {
             *self.token.borrow_mut() = None;
             Ok(())
         }
+        fn forget_other_addresses(&self) {}
     }
 
     fn files_in(dir: &TempDir) -> SpaceFiles {
@@ -753,9 +943,39 @@ mod tests {
         let files = files_in(&dir);
         let status = space_status(&files, false).unwrap();
         assert_eq!(status.service_url, HOSTED_SERVICE_ORIGIN);
+        assert_eq!(status.service_url, "https://portal.omnastro.space");
         assert!(status.hosted);
         assert!(!status.paired);
         assert!(status.default_device_name.starts_with("Astro Sync"));
+    }
+
+    #[test]
+    fn an_installation_saved_at_the_old_address_keeps_it_and_its_sign_in() {
+        // The default of new installations changed; a session saved at the
+        // old address of the service is not touched by it.
+        let dir = TempDir::new("space-old-address-kept");
+        let files = files_in(&dir);
+        let store = MemoryStore::default();
+        complete_sign_in(
+            &files,
+            &store,
+            "https://portal.planastro.space",
+            &signed_in(),
+        )
+        .unwrap();
+        let settings = gui_bridge::load_settings(&files.settings).unwrap();
+        assert_eq!(service_url(&settings), "https://portal.planastro.space");
+        let status = space_status(&files, true).unwrap();
+        assert_eq!(status.service_url, "https://portal.planastro.space");
+        assert!(status.hosted, "still the hosted service");
+        assert_eq!(status.space.unwrap().email, "vous@exemple.fr");
+        assert_eq!(
+            gui_bridge::load_settings(&files.settings)
+                .unwrap()
+                .portal_url
+                .as_deref(),
+            Some("https://portal.planastro.space")
+        );
     }
 
     #[test]

@@ -56,4 +56,5 @@ fake service, and that the service's own tests replay against the real one.
 | `space-current.json`               | built  | `GET /v1/space`                                                                                                |
 | `space-devices.json`               | built  | devices of a space: list, rename, detach, a phone with no space                                                |
 | `space-deletion.json`              | built  | `DELETE /v1/space`, and any call after it                                                                      |
+| `plan-execution-device.json`       | built  | the launching phone's model: `launcherDeviceName` sent, `executionDeviceName` served, and without it           |
 | `plan-trash.json`                  | built  | the trash of the plans: delete, `plan_in_progress`, `deletedPlanIds`, list, restore, erase, a multi-night plan |

@@ -181,6 +181,9 @@ pub fn walk_folder(root: &Path, cancel: Option<&CancelFlag>) -> Result<FolderWal
     walk_folder_reporting(root, cancel, None)
 }
 
+/// What a walk calls to say where it is: the files met so far, the folder.
+type WalkReport<'a> = &'a dyn Fn(u64, &Path);
+
 /// How often a walk that reports says where it is.
 const WALK_REPORT_EVERY: Duration = Duration::from_millis(100);
 
@@ -192,7 +195,7 @@ const WALK_REPORT_EVERY: Duration = Duration::from_millis(100);
 pub fn walk_folder_reporting(
     root: &Path,
     cancel: Option<&CancelFlag>,
-    report: Option<&dyn Fn(u64, &Path)>,
+    report: Option<WalkReport<'_>>,
 ) -> Result<FolderWalk, ScanError> {
     if !root.is_dir() {
         return Err(ScanError::NotADirectory(root.to_path_buf()));
@@ -214,16 +217,15 @@ pub fn walk_folder_reporting(
         }
         if let Some(report) = report
             && last_report.elapsed() >= WALK_REPORT_EVERY
+            && let Ok(entry) = &entry
         {
-            if let Ok(entry) = &entry {
-                let folder = if entry.file_type().is_dir() {
-                    entry.path()
-                } else {
-                    entry.path().parent().unwrap_or(root)
-                };
-                report(walk.files.len() as u64, folder);
-                last_report = Instant::now();
-            }
+            let folder = if entry.file_type().is_dir() {
+                entry.path()
+            } else {
+                entry.path().parent().unwrap_or(root)
+            };
+            report(walk.files.len() as u64, folder);
+            last_report = Instant::now();
         }
         let entry = match entry {
             Ok(entry) => entry,

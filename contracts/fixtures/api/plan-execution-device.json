@@ -1,0 +1,162 @@
+{
+  "contract": "plan.schema.json",
+  "status": "built",
+  "exchanges": [
+    {
+      "id": "open-night-with-device-model",
+      "description": "144-TELEPHONE-LANCEUR: the phone that launches the plan opens its session and says its readable model (`launcherDeviceName`), never the name the person gave it. A phone of the stores (1.4.2, 1.4.3) sends the same request without the field.",
+      "given": {
+        "now": "2026-11-02T19:30:00.000Z"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/sessions",
+        "headers": {
+          "authorization": "Bearer …"
+        },
+        "body": {
+          "planId": "5d2e7a90-3b4c-4d5e-8f60-718293a4b5c6",
+          "startedAt": "2026-11-02T19:30:00.000Z",
+          "piloting": "mount",
+          "launcherDeviceName": "iPhone 16 Pro"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {},
+        "body": {
+          "session": {
+            "id": "2b8e4c6a-1d3f-4a5b-9c7d-8e9f0a1b2c3d",
+            "planId": "5d2e7a90-3b4c-4d5e-8f60-718293a4b5c6",
+            "status": "open",
+            "startedAt": "2026-11-02T19:30:00.000Z",
+            "finishedAt": null,
+            "createdAt": "2026-11-02T19:30:00.000Z",
+            "updatedAt": "2026-11-02T19:30:00.000Z",
+            "eventCount": 0,
+            "supplementCount": 0,
+            "pendingSupplementCount": 0,
+            "piloting": "mount"
+          },
+          "created": true
+        },
+        "schema": "session.schema.json#/$defs/createResponse"
+      }
+    },
+    {
+      "id": "list-plans-night-runs-on-named-phone",
+      "description": "Another phone of the space reads the plan: its night runs on « iPhone 16 Pro » (`executionDeviceName`), which it shows in the badge and the sentence of the plan.",
+      "given": {
+        "now": "2026-11-02T19:35:00.000Z"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/plans",
+        "headers": {
+          "authorization": "Bearer …"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {},
+        "body": {
+          "plans": [
+            {
+              "id": "5d2e7a90-3b4c-4d5e-8f60-718293a4b5c6",
+              "revision": 3,
+              "status": "active",
+              "nightStartAt": "2026-11-02T17:05:00.000Z",
+              "nightEndAt": "2026-11-03T04:40:00.000Z",
+              "frozenAt": null,
+              "archivedFrom": null,
+              "updatedAt": "2026-11-02T19:30:00.000Z",
+              "payload": {
+                "id": "browser-5d2e7a90",
+                "date": "2026-11-02",
+                "name": "Nuit du Cygne",
+                "location": {
+                  "name": "Plateau des Cimes",
+                  "latitude": 45.1,
+                  "longitude": 6.2,
+                  "timeZone": "Europe/Paris"
+                },
+                "items": [
+                  {
+                    "id": "ngc7000",
+                    "targetId": "ngc-7000",
+                    "startMinute": 0,
+                    "endMinute": 180,
+                    "durationMinutes": 180
+                  }
+                ]
+              },
+              "executionState": "running",
+              "executionSessionId": "2b8e4c6a-1d3f-4a5b-9c7d-8e9f0a1b2c3d",
+              "executionEndsAt": "2026-11-03T11:35:12.000Z",
+              "executionDeviceName": "iPhone 16 Pro"
+            }
+          ],
+          "deletedPlanIds": []
+        },
+        "schema": "plan.schema.json"
+      }
+    },
+    {
+      "id": "list-plans-night-runs-on-unnamed-phone",
+      "description": "The same plan when the launching phone did not say its model (an application of the stores, a night opened before migration 167): no `executionDeviceName`; the reader says « on another phone » as before.",
+      "given": {
+        "now": "2026-11-02T19:35:00.000Z"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/plans",
+        "headers": {
+          "authorization": "Bearer …"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {},
+        "body": {
+          "plans": [
+            {
+              "id": "5d2e7a90-3b4c-4d5e-8f60-718293a4b5c6",
+              "revision": 3,
+              "status": "active",
+              "nightStartAt": "2026-11-02T17:05:00.000Z",
+              "nightEndAt": "2026-11-03T04:40:00.000Z",
+              "frozenAt": null,
+              "archivedFrom": null,
+              "updatedAt": "2026-11-02T19:30:00.000Z",
+              "payload": {
+                "id": "browser-5d2e7a90",
+                "date": "2026-11-02",
+                "name": "Nuit du Cygne",
+                "location": {
+                  "name": "Plateau des Cimes",
+                  "latitude": 45.1,
+                  "longitude": 6.2,
+                  "timeZone": "Europe/Paris"
+                },
+                "items": [
+                  {
+                    "id": "ngc7000",
+                    "targetId": "ngc-7000",
+                    "startMinute": 0,
+                    "endMinute": 180,
+                    "durationMinutes": 180
+                  }
+                ]
+              },
+              "executionState": "running",
+              "executionSessionId": "2b8e4c6a-1d3f-4a5b-9c7d-8e9f0a1b2c3d",
+              "executionEndsAt": "2026-11-03T11:35:12.000Z"
+            }
+          ],
+          "deletedPlanIds": []
+        },
+        "schema": "plan.schema.json"
+      }
+    }
+  ]
+}

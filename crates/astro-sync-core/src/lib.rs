@@ -17,14 +17,14 @@
 //!   bytes Astro Sync wrote;
 //! - the stacked images under `<target>/output/stacked/` (the stacking).
 //! - the stacking's scratch under `<night>/.astro-sync-work/stacking/`
-//! : hidden, Astro Sync's own, created for a stacking and removed
+//!   : hidden, Astro Sync's own, created for a stacking and removed
 //!   at its end -- and skipped by every reading of the night.
 //! - what its own pipelines produced, which only "Clean" of Settings
 //!   removes, on the person's request and nowhere else
 //!   ([`processing_files`]): the masters and the results of `stacked/`, the
 //!   scratch, never a file Astro Sync did not make.
 //! - the provisional night and plan folders of the import of sessions
-//! ([`session_detection::provisional`]): made of links and
+//!   ([`session_detection::provisional`]): made of links and
 //!   of Astro Sync's results, renamed once the space created their session
 //!   (their record rewritten, the references Astro Sync made to them with
 //!   it), removed by « Abandonner l'import » -- links and Astro Sync's own
@@ -107,9 +107,9 @@
 //!   window looks up in its three languages, and the sentence in French of
 //!   the command line -- and never a raw code or the service's own English.
 //! - [`canonical_json`]: sorted-key, whitespace-free JSON serialization
-//! shared by the CLI's golden tests and the Tauri GUI.
+//!   shared by the CLI's golden tests and the Tauri GUI.
 //! - [`gui_bridge`]: the handful of behaviors specific to the Tauri GUI
-//! that are not part of the CLI's scope -- settings, device
+//!   that are not part of the CLI's scope -- settings, device
 //!   token storage, device pairing, the portal's session list, and the
 //!   upload-queue driving loop the GUI's "upload all" action reuses.
 //! - [`service_wait`]: the patient HTTP client both transports send
@@ -146,6 +146,7 @@ pub mod build_info;
 pub mod canonical_json;
 pub mod catalogue_targets;
 pub mod client_identity;
+pub mod client_language;
 pub mod detection;
 pub mod device_master;
 pub mod digest_cache;
@@ -158,15 +159,16 @@ pub mod guide_prompt;
 pub mod image_adjust;
 pub mod image_texts;
 pub mod incidents;
+pub mod known_service;
 pub mod local_settings;
 pub mod local_work;
+pub mod main_choice;
 pub mod master_quality;
 pub mod metadata;
 pub mod multi_night;
 pub mod multi_night_attach;
 pub mod nfc;
 pub mod night_analysis;
-pub mod main_choice;
 pub mod night_online;
 pub mod night_resume;
 pub mod night_service;
@@ -176,6 +178,7 @@ pub mod pipeline_trust;
 pub mod pipelines;
 pub mod plan_image;
 pub mod plan_progression;
+pub mod portal_redirect;
 pub mod pose_stats;
 pub mod precheck;
 pub mod processing_files;
@@ -186,10 +189,10 @@ pub mod raw_header;
 pub mod refusal;
 pub mod render_files;
 pub mod scanner;
-pub mod share_copy;
 pub mod series;
 pub mod service_wait;
 pub mod session_detection;
+pub mod share_copy;
 pub mod siril_progress;
 pub mod sky_after_upload;
 pub mod sky_solution;

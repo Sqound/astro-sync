@@ -607,6 +607,9 @@ pub async fn detect_treatments_prepare<R: Runtime>(
 }
 
 /// One image ticked in « Images à envoyer » (state 6 c).
+// A few of these live at a time, read from the page's own list: boxing the
+// render would change nothing the person sees.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum ImageToSend {

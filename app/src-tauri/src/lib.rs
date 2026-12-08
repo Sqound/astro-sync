@@ -52,6 +52,34 @@ pub fn run() {
             // What the application says it is to the portal (the version of
             // the window) must be known before the first request goes out.
             astro_sync_core::client_identity::install(&app.package_info().version.to_string());
+            // The language the window was left in, for what goes out before
+            // the window says its own (it then states it, saved or not).
+            let saved = paths::resolve(app.handle()).ok().and_then(|paths| {
+                astro_sync_core::gui_bridge::load_settings(&paths.settings)
+                    .ok()
+                    .and_then(|settings| settings.locale)
+            });
+            if let Some(locale) = saved {
+                astro_sync_core::client_language::set(&locale);
+            }
+            // A token the last run left under the old address of the service
+            // (stopped in the middle of following a move of the service) is
+            // taken back under the saved address, then forgotten there. Off
+            // the main thread: the keyring can be slow to answer.
+            if let Ok(paths) = paths::resolve(app.handle()) {
+                std::thread::spawn(move || {
+                    let tokens = astro_sync_core::space::SystemAccountTokens {
+                        token_path: paths.device_token.clone(),
+                    };
+                    if let Err(error) =
+                        astro_sync_core::space::recover_moved_token(&paths.space_files(), &tokens)
+                    {
+                        eprintln!(
+                            "astro-sync: the old address of the service is not tidied yet: {error}"
+                        );
+                    }
+                });
+            }
             // The reports of errors: a stop of the program is queued, and
             // what waits from the last run is sent (both only where the
             // reporting is allowed -- see `error_reports`).
@@ -67,6 +95,7 @@ pub fn run() {
             commands::app_build_info,
             commands::settings_get,
             commands::settings_set,
+            commands::ui_language_set,
             commands::device_status,
             commands::device_pair,
             commands::device_unpair,

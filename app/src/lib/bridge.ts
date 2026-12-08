@@ -225,6 +225,12 @@ export function serviceAnnouncement(
   });
 }
 
+/** Tells the core which language the window shows now: the portal is told in
+ * the `Accept-Language` header of every request. */
+export function uiLanguageSet(language: string): Promise<void> {
+  return invoke<void>("ui_language_set", { language });
+}
+
 /** The connection, from what is on disk (no network). */
 export function spaceStatus(): Promise<SpaceStatus> {
   return invoke<SpaceStatus>("space_status");

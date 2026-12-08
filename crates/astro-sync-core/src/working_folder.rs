@@ -2054,7 +2054,9 @@ mod tests {
     fn a_root_on_a_disk_that_is_not_mounted_is_not_created() {
         // A disk that no machine has; the path is built so that it is not
         // written out as a machine path.
-        let disk = Path::new("/").join("Volumes").join("AstroSyncTestNoSuchDisk-5f3c9a");
+        let disk = Path::new("/")
+            .join("Volumes")
+            .join("AstroSyncTestNoSuchDisk-5f3c9a");
         let missing_root = disk.join("AstroSync");
         let missing = missing_root.as_path();
         let error = ensure_root(missing).unwrap_err();

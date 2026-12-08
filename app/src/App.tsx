@@ -11,6 +11,7 @@ import {
   onSpaceEvent,
   settingsGet,
   settingsSet,
+  uiLanguageSet,
   workingFolderGet,
   workingFolderPrepare,
 } from "./lib/bridge";
@@ -334,6 +335,21 @@ function AppShell() {
 }
 
 /**
+ * Tells the core, at start-up and at every change, which language the window
+ * shows: the portal is told in the `Accept-Language` header of every request.
+ * Renders nothing.
+ */
+function LanguageAnnouncer() {
+  const { locale } = useI18n();
+  useEffect(() => {
+    // Best effort: the header is a courtesy to the service, never a reason
+    // to disturb the window.
+    uiLanguageSet(locale).catch(() => {});
+  }, [locale]);
+  return null;
+}
+
+/**
  * Resolves the locale to boot with (a saved override, or the system's own
  * language) once, then persists any later change back through
  * `settings_set` -- always re-reading current settings first, so a locale
@@ -391,6 +407,7 @@ export default function App() {
 
   return (
     <I18nProvider locale={bootLocale} onLocaleChange={handleLocaleChange}>
+      <LanguageAnnouncer />
       <SnackbarProvider>
         <OpenFailureReporter />
         <CapabilitiesProvider>

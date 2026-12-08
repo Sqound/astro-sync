@@ -91,10 +91,10 @@ pub fn write_share_copy(
     if !is_png {
         return Err(ShareCopyError::NotPngName);
     }
-    if let (Ok(a), Ok(b)) = (fs::canonicalize(destination), fs::canonicalize(source)) {
-        if a == b {
-            return Err(ShareCopyError::WouldReplaceOriginal);
-        }
+    if let (Ok(a), Ok(b)) = (fs::canonicalize(destination), fs::canonicalize(source))
+        && a == b
+    {
+        return Err(ShareCopyError::WouldReplaceOriginal);
     }
     let clean = strip_png(bytes)?;
     let mut file = fs::File::create(destination)?;

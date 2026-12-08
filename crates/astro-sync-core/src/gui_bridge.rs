@@ -276,9 +276,91 @@ pub fn save_settings(path: &Path, settings: &GuiSettings) -> Result<(), GuiBridg
     }
     ensure_parent_dir(path)?;
     let json = serde_json::to_string_pretty(settings).expect("gui settings always serialize");
-    fs::write(path, json).map_err(|source| GuiBridgeError::Io {
+    write_whole(path, json.as_bytes()).map_err(|source| GuiBridgeError::Io {
         path: path.to_path_buf(),
         source,
+    })
+}
+
+/// The one lock of every write of `settings.json` and of the record of the
+/// space that reads them first (an adoption of a moved service, a sign-in,
+/// a sign-out, a pairing, the settings written by the window): such a write
+/// never mixes with another, and never brings back what another just
+/// changed. Held around reading and writing files and, for a sign-in or a
+/// sign-out, a call to the system keyring (which may wait for the person to
+/// unlock it), never during a request to the network: a command that takes it
+/// therefore never runs on the main thread. Not reentrant: a function that
+/// holds it calls none that takes it.
+static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Takes the lock of [`SETTINGS_WRITE`] for the rest of the caller's scope.
+pub fn hold_settings() -> std::sync::MutexGuard<'static, ()> {
+    SETTINGS_WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// What the window asks to save, merged with what is on disk: the window
+/// may hold a copy read before the address of the service moved
+/// ([`crate::space::adopt_moved_service`]). An address of our service that is
+/// not in force, sent while the saved one is another address of the same
+/// part of our service that is, keeps the saved one: the window never takes
+/// the computer back to the old address of the service. Everything else is
+/// the window's.
+#[must_use]
+pub fn merge_window_settings(on_disk: &GuiSettings, incoming: GuiSettings) -> GuiSettings {
+    let keep_saved = match (&on_disk.portal_url, &incoming.portal_url) {
+        (Some(saved), Some(sent)) => {
+            crate::known_service::same_known_service_text(saved, sent)
+                && crate::known_service::is_in_force_text(saved)
+                && !crate::known_service::is_in_force_text(sent)
+        }
+        _ => false,
+    };
+    GuiSettings {
+        portal_url: if keep_saved {
+            on_disk.portal_url.clone()
+        } else {
+            incoming.portal_url
+        },
+        ..incoming
+    }
+}
+
+/// Saves the settings the window sends, under [`hold_settings`], merged with
+/// what is on disk ([`merge_window_settings`]), and returns what was saved.
+/// A file that cannot be read is replaced, as before.
+pub fn save_settings_from_window(
+    path: &Path,
+    incoming: GuiSettings,
+) -> Result<GuiSettings, GuiBridgeError> {
+    let _settings = hold_settings();
+    let on_disk = load_settings(path).unwrap_or_default();
+    let merged = merge_window_settings(&on_disk, incoming);
+    save_settings(path, &merged)?;
+    Ok(merged)
+}
+
+/// Writes `bytes` to `path` as a whole: into a file beside it, then renamed
+/// over it, so a reader (or a crash) never sees half a file. `rename`
+/// replaces an existing file on macOS, Linux and Windows alike. The file
+/// beside it has a name of its own to each write (the process and a
+/// counter): two writes at the same moment never share it.
+pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mut name = path
+        .file_name()
+        .map(std::ffi::OsStr::to_os_string)
+        .unwrap_or_default();
+    name.push(format!(
+        ".{}-{}.writing",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let beside = path.with_file_name(name);
+    fs::write(&beside, bytes)?;
+    fs::rename(&beside, path).inspect_err(|_| {
+        let _ = fs::remove_file(&beside);
     })
 }
 
@@ -337,12 +419,44 @@ pub fn clear_device_token(
     path: &Path,
     keyring_account: Option<&str>,
 ) -> Result<(), GuiBridgeError> {
-    if let Some(account) = keyring_account
-        && let Ok(keyring) = SystemKeyring::new(account)
-    {
-        return clear_device_token_via(&keyring, path);
+    if let Some(account) = keyring_account {
+        forget_other_addresses(account);
+        if let Ok(keyring) = SystemKeyring::new(account) {
+            return clear_device_token_via(&keyring, path);
+        }
     }
     clear_device_token_file(path)
+}
+
+/// Forgets the token kept for `keyring_account` in the system keyring, and
+/// only there: the fallback file is left alone (it has no account, and may
+/// hold the token of the address in force). Nothing to forget, or a keyring
+/// that refuses, is not an error.
+pub fn forget_keyring_token(keyring_account: &str) {
+    if let Ok(keyring) = SystemKeyring::new(keyring_account) {
+        let _ = keyring.delete();
+    }
+}
+
+/// The token kept for `keyring_account` in the system keyring alone (never
+/// the fallback file, which belongs to the address in force and is not
+/// moved by this read). None when there is none or the keyring refuses.
+#[must_use]
+pub fn keyring_token(keyring_account: &str) -> Option<String> {
+    SystemKeyring::new(keyring_account)
+        .ok()
+        .and_then(|keyring| keyring.load().ok().flatten())
+}
+
+/// Forgets, in the system keyring only, the tokens kept under the other
+/// addresses of the same part of our service as `keyring_account`
+/// ([`crate::known_service::other_addresses`]): what a move of the service
+/// may have left behind ([`crate::space::adopt_moved_service`]). Nothing for
+/// a private server. Best effort.
+pub fn forget_other_addresses(keyring_account: &str) {
+    for other in crate::known_service::other_addresses(keyring_account) {
+        forget_keyring_token(&other);
+    }
 }
 
 /// The fallback/migration orchestration behind [`load_device_token`],
@@ -985,6 +1099,15 @@ impl PortalGuiTransport for HttpPortalGuiTransport {
         if answer.is_success() {
             let body: ClaimResponseBody = parse_body(&answer)?;
             return Ok(body.device_token);
+        }
+        // A redirection to another address is not followed with the pairing
+        // code (`portal_redirect`): it comes back here, and is no answer of
+        // the pairing.
+        if (300..400).contains(&answer.status) {
+            return Err(GuiBridgeError::InvalidResponse(format!(
+                "redirection ({}) not followed by a pairing: check the address of the service",
+                answer.status
+            )));
         }
         Err(refusal(&answer))
     }
@@ -1968,6 +2091,133 @@ mod tests {
             *self.stored.borrow_mut() = None;
             Ok(())
         }
+    }
+
+    #[test]
+    fn settings_are_written_as_a_whole_over_the_old_ones() {
+        let dir = TempDir::new("gui-settings-whole");
+        let path = dir.path().join("settings.json");
+        let first = GuiSettings {
+            portal_url: Some("https://portal.planastro.space".to_string()),
+            ..GuiSettings::default()
+        };
+        save_settings(&path, &first).unwrap();
+        let second = GuiSettings {
+            portal_url: Some("https://portal.omnastro.space".to_string()),
+            ..first
+        };
+        save_settings(&path, &second).unwrap();
+        assert_eq!(load_settings(&path).unwrap(), second);
+        let names: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["settings.json"], "nothing left beside it");
+    }
+
+    #[test]
+    fn two_writers_of_the_settings_at_once_never_leave_a_file_that_cannot_be_read() {
+        // With one fixed name beside the file, two writers overwrite each
+        // other's half-written copy and publish it.
+        let dir = TempDir::new("gui-settings-two-writers");
+        let path = dir.path().join("settings.json");
+        let long = |index: usize| GuiSettings {
+            portal_url: Some(format!(
+                "https://portal.example.test/{}",
+                "x".repeat(4000 + index)
+            )),
+            device_label: Some(format!("writer {index}")),
+            locale: Some("fr".to_string()),
+        };
+        std::thread::scope(|scope| {
+            for writer in 0..8 {
+                let path = &path;
+                scope.spawn(move || {
+                    for round in 0..40 {
+                        save_settings(path, &long(writer * 100 + round)).unwrap();
+                        load_settings(path).expect("always a whole file");
+                    }
+                });
+            }
+        });
+        load_settings(&path).unwrap();
+        let names: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["settings.json"], "nothing left beside it");
+    }
+
+    #[test]
+    fn the_window_never_takes_the_computer_back_to_the_old_address() {
+        let dir = TempDir::new("gui-settings-window-merge");
+        let path = dir.path().join("settings.json");
+        // The window read the settings, then the service moved and the
+        // address followed it.
+        let read_by_the_window = GuiSettings {
+            portal_url: Some("https://portal.planastro.space".to_string()),
+            device_label: Some("Bureau".to_string()),
+            locale: Some("en".to_string()),
+        };
+        save_settings(
+            &path,
+            &GuiSettings {
+                portal_url: Some("https://portal.omnastro.space".to_string()),
+                ..read_by_the_window.clone()
+            },
+        )
+        .unwrap();
+        // The window now changes the language with its old copy.
+        let saved = save_settings_from_window(
+            &path,
+            GuiSettings {
+                locale: Some("fr".to_string()),
+                ..read_by_the_window
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            saved.portal_url.as_deref(),
+            Some("https://portal.omnastro.space")
+        );
+        assert_eq!(saved.locale.as_deref(), Some("fr"));
+        assert_eq!(load_settings(&path).unwrap(), saved);
+        // Any other address the window sends is the window's: a private
+        // server, or the new address over the old one.
+        for sent in [
+            "https://private.example.test",
+            "https://portal-staging.planastro.space",
+        ] {
+            let saved = save_settings_from_window(
+                &path,
+                GuiSettings {
+                    portal_url: Some(sent.to_string()),
+                    ..GuiSettings::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(saved.portal_url.as_deref(), Some(sent));
+        }
+        save_settings(
+            &path,
+            &GuiSettings {
+                portal_url: Some("https://portal.planastro.space".to_string()),
+                ..GuiSettings::default()
+            },
+        )
+        .unwrap();
+        let saved = save_settings_from_window(
+            &path,
+            GuiSettings {
+                portal_url: Some("https://portal.omnastro.space".to_string()),
+                ..GuiSettings::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            saved.portal_url.as_deref(),
+            Some("https://portal.omnastro.space")
+        );
     }
 
     #[test]

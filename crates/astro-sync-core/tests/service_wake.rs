@@ -180,6 +180,39 @@ fn every_request_to_the_portal_states_what_the_application_is() {
 }
 
 #[test]
+fn every_request_to_the_portal_states_the_language_of_the_window() {
+    let service = FakeService::start(Wake::Instant, portal_app);
+    let (hooks, _events) = recording_hooks();
+    let transport = HttpPortalGuiTransport::with_options(fast(), hooks).unwrap();
+
+    assert!(astro_sync_core::client_language::set("zh-Hant"));
+    transport
+        .list_sessions(&service.base_url(), "token", None, None)
+        .unwrap();
+    // A change of language is followed by the same client, no restart.
+    assert!(astro_sync_core::client_language::set("pt-BR"));
+    transport
+        .list_sessions(&service.base_url(), "token", None, None)
+        .unwrap();
+
+    let requests = service.requests();
+    assert!(requests.len() >= 2);
+    let mut seen_languages = Vec::new();
+    for request in &requests {
+        let value = request
+            .header("accept-language")
+            .unwrap_or_else(|| panic!("no language on {} {}", request.method, request.path));
+        assert!(!value.contains(',') && !value.contains(';'), "{value}");
+        seen_languages.push(value.to_string());
+    }
+    assert!(
+        seen_languages.iter().any(|v| v == "zh-Hant"),
+        "{seen_languages:?}"
+    );
+    assert_eq!(seen_languages.last().unwrap(), "pt-BR");
+}
+
+#[test]
 fn a_gateway_503_while_the_service_starts_is_retried_until_it_answers() {
     let service = FakeService::start(
         Wake::GatewayUnavailable(Duration::from_millis(700)),
