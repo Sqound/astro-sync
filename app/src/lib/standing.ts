@@ -15,6 +15,7 @@
 
 import type { CapabilitiesState, Standing } from "./bridge";
 import type { TranslateParams } from "../i18n/locale";
+import { dateFormat } from "./written.ts";
 
 type Translate = (key: string, params?: TranslateParams) => string;
 
@@ -58,7 +59,7 @@ export function untilText(
   locale: string,
   window: Pick<PaymentFailedWindow, "untilMs">,
 ): string {
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     year: "numeric",
     month: "long",
     day: "numeric",

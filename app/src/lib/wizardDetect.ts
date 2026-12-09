@@ -19,6 +19,7 @@ import type {
 } from "./bridge";
 import type { ReportStorage } from "./lastReport";
 import { partOfNightPath } from "./targetFolders.ts";
+import { dateFormat } from "./written.ts";
 
 /* ------------------------------ The locations ----------------------------- */
 
@@ -431,7 +432,7 @@ export function utcTime(iso: string, locale: string): string {
 
 /** « 10 août » (the day of the session's start, in UTC). */
 export function utcDay(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "long",
     timeZone: "UTC",

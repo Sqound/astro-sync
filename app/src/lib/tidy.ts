@@ -185,7 +185,7 @@ export function tidyReportLines(
 ): string[] {
   const lines: string[] = [];
   const how = howWords(t, result.inPlaceAs);
-  const count = new Intl.NumberFormat(locale);
+  const count = new Intl.NumberFormat(locale, { useGrouping: false });
   if (result.created > 0) {
     lines.push(
       pluralText(t, locale, CREATED_KEY[result.mode], result.created, {

@@ -13,6 +13,7 @@ import type {
   Proposal,
 } from "./bridge";
 import type { IncidentsNight } from "../hooks/useIncidents.ts";
+import { dateFormat } from "./written.ts";
 
 const normal = (path: string): string => path.replace(/\\/g, "/");
 
@@ -237,7 +238,7 @@ export function sessionSegment(
   count: number | null,
   join: string,
 ): string {
-  const day = new Intl.DateTimeFormat(locale, {
+  const day = dateFormat(locale, {
     day: "numeric",
     month: "short",
     timeZone: "UTC",

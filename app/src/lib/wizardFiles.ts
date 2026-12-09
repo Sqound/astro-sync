@@ -17,7 +17,13 @@ import { deviceBox, hasDeviceImage, type DeviceBox } from "./deviceMaster.ts";
 import { calibrationFinding } from "./missingMessages.ts";
 import { targetFolders } from "./targetFolders.ts";
 import { baseName } from "./wizardSteps.ts";
-import { formatSize, pluralText, shortDigest } from "./written.ts";
+import {
+  dateFormat,
+  formatExposure,
+  formatSize,
+  pluralText,
+  shortDigest,
+} from "./written.ts";
 
 type Translate = (key: string, params?: TranslateParams) => string;
 
@@ -100,7 +106,7 @@ function sourceText(t: Translate, source: string | null | undefined): string {
 function shortDate(instant: string, locale: string): string {
   const date = new Date(instant);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "short",
   }).format(date);
@@ -113,9 +119,7 @@ function seconds(
 ): string {
   const texts = values.map((value) =>
     t("common.secondsShort", {
-      count: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(
-        value,
-      ),
+      count: formatExposure(value, locale),
     }),
   );
   if (texts.length <= 1) return texts[0] ?? "";
@@ -157,7 +161,7 @@ export function framesText(
     parts.push(
       t("wizard.files.gain", {
         gain: summary.gains
-          .map((gain) => new Intl.NumberFormat(locale).format(gain))
+          .map((gain) => new Intl.NumberFormat(locale, { useGrouping: false }).format(gain))
           .join(", "),
       }),
     );

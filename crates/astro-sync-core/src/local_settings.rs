@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use thiserror::Error;
 
 use crate::analysis::AnalysisOptions;
@@ -354,9 +355,24 @@ pub fn save(path: &Path, settings: &LocalSettings) -> Result<(), LocalSettingsEr
         fs::create_dir_all(parent).map_err(io)?;
     }
     let json = serde_json::to_string_pretty(settings).expect("local settings serialize");
-    let side = path.with_extension("json.part");
-    fs::write(&side, json).map_err(io)?;
-    fs::rename(&side, path).map_err(io)
+    // A side file of its own per save: the window's first commands save at
+    // the same moment (the working folder, the guide, the prompt), and two
+    // saves sharing `local-settings.json.part` made the second rename fail
+    // with « No such file or directory » once the first had moved it.
+    static SAVES: AtomicU64 = AtomicU64::new(0);
+    let side = path.with_extension(format!(
+        "json.{}-{}.part",
+        std::process::id(),
+        SAVES.fetch_add(1, Ordering::Relaxed)
+    ));
+    if let Err(source) = fs::write(&side, json) {
+        let _ = fs::remove_file(&side);
+        return Err(io(source));
+    }
+    fs::rename(&side, path).map_err(|source| {
+        let _ = fs::remove_file(&side);
+        io(source)
+    })
 }
 
 #[cfg(test)]
@@ -378,6 +394,35 @@ mod tests {
         save(&path, &settings).unwrap();
         assert_eq!(load(&path).unwrap(), settings);
         assert!(!dir.path().join("local-settings.json.part").exists());
+    }
+
+    /// A fresh installation: neither the settings folder nor the file exist.
+    /// Reading gives the defaults, the first save creates the folder, and
+    /// saves made at the same moment all succeed.
+    #[test]
+    fn a_fresh_installation_reads_defaults_and_concurrent_saves_all_succeed() {
+        let dir = TempDir::new("local-settings-fresh");
+        let path = dir
+            .path()
+            .join("not-yet")
+            .join("config")
+            .join("local-settings.json");
+        assert_eq!(load(&path).unwrap(), LocalSettings::default());
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let path = path.clone();
+                std::thread::spawn(move || save(&path, &LocalSettings::default()))
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap().unwrap();
+        }
+        assert_eq!(load(&path).unwrap(), LocalSettings::default());
+        let left: Vec<_> = fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(left.len(), 1, "no side file left: {left:?}");
     }
 
     /// Reporting errors is off until the switch is on the screen, a file written

@@ -3,6 +3,50 @@
 All notable changes to Astro Sync are documented in this file. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 1.4.0 (2026-12-09)
+
+- "Send your nights" opens with two ways in: the automatic detection, or a
+  manual sending night by night where you pick the session and the folder.
+- The automatic detection finds a Seestar or a DWARF plugged in by USB and
+  reads it without changing anything on it. The `darklibrary` folder of a
+  Seestar fills in the darks.
+- A Vespera is read over its own Wi-Fi. When this computer is on the
+  telescope's network, Astro Sync finds it by itself, lists its observations
+  with their date, target and content, and copies the ones you tick into your
+  working folder, with a progress bar. The Vespera is never modified, and an
+  observation already copied says so. On macOS the system asks once for access
+  to the local network, and Astro Sync says so when that access is refused,
+  with a button to try again. At the end of the copy, a reminder asks to
+  reconnect this computer to your usual network.
+- The detection also takes folders of darks, flats, dark-flats and bias,
+  attached to the nights it finds.
+- The second step says what each target holds (the master FITS of the device,
+  its final image, the raw FITS frames) and asks whether to stack the raw
+  frames or keep the device's master. Stacking the raw frames is the default.
+- A smart telescope named in the FITS headers is matched as itself in My
+  equipment and shown under its model name, such as "Vespera II" or "Seestar
+  S50 Pro", with the name from the files underneath.
+- Numbers are written without a thousands separator everywhere in the window.
+- Abandoning an import always asks for confirmation first.
+- Fixed an alert on the first launch, when two settings were saved at the same
+  time.
+- Astro Sync tells you when a new version is out and installs it in one
+  click, from this version on. A few seconds after it starts, then at most once
+  a day, it reads the `latest.json` of the latest release on GitHub (a plain
+  request, without any identifier). Offline, nothing is shown. A card at the
+  top of the window gives the version, its news in two lines, "Update and
+  restart" and "Later", which hides that version for a day. The download shows
+  its progress, the file is checked against the signature key built into the
+  application, and the restart waits for the end of an upload, a stacking or a
+  tidying of files. When the update fails, the card gives the reason and the
+  page of the release for a manual download.
+- Settings › General shows the version with "Check for an update", and the
+  switch "Check for updates automatically", on by default.
+- On Linux, only the `.AppImage` updates itself. An installation from the
+  `.deb` is told of the new version and given the page of the release.
+- Each release also carries `latest.json`, the `.app.tar.gz` of each macOS
+  build and the `.sig` signature of each file the application installs.
+
 ## 1.3.1 (2026-12-09)
 
 - A folder copied from a smart telescope is read as the telescope wrote it.

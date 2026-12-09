@@ -157,13 +157,16 @@ function GroupRow({
             {t("detect.multi.needTwo", { target: group.designation })}
           </span>
         ) : (
-          t("detect.multi.new", {
-            dates: datesText(
-              status.nights.map((night) => night.eveningDate),
-              locale,
-            ),
-            goal: formatHours(status.seconds),
-          })
+          `${t("detect.multi.link", { count: status.nights.length })} ${t(
+            "detect.multi.goal",
+            {
+              dates: datesText(
+                status.nights.map((night) => night.eveningDate),
+                locale,
+              ),
+              goal: formatHours(status.seconds),
+            },
+          )}`
         )}
       </div>
     </div>

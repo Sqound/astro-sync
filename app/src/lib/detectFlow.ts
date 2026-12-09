@@ -1,31 +1,52 @@
 import type { DetectRequest, FoundSoFar, LastFolders } from "./bridge";
 
-/** The three locations of « Détecter les sessions »: the frames are required,
- * the calibrations and the logs are not. */
-export type DetectSlot = "fits" | "calibration" | "logs";
+/** The locations of « Détecter les sessions »: « Vos images » (raw FITS, the
+ * device's master FITS or a final image) is the one needed; under
+ * « Facultatif », a folder per calibration type and the logs. */
+export type DetectSlot =
+  "fits" | "darks" | "flats" | "darkFlats" | "bias" | "logs";
 
-export const DETECT_SLOTS: DetectSlot[] = ["fits", "calibration", "logs"];
+/** « Facultatif », always shown, in its order. */
+export const OPTIONAL_SLOTS: readonly DetectSlot[] = [
+  "darks",
+  "flats",
+  "darkFlats",
+  "bias",
+  "logs",
+];
 
-/** What the window keeps: a folder or nothing per location, and the ticked
- * « Lire aussi les sous-dossiers » (ticked from the start, for the three). */
+export const DETECT_SLOTS: readonly DetectSlot[] = ["fits", ...OPTIONAL_SLOTS];
+
+/** What the step keeps: a folder or nothing per location, the folders copied
+ * from a Vespera (read as images too), and the ticked « Lire aussi les
+ * sous-dossiers » (ticked from the start). */
 export interface DetectWindowState {
   fits: string | null;
-  calibration: string | null;
+  darks: string | null;
+  flats: string | null;
+  darkFlats: string | null;
+  bias: string | null;
   logs: string | null;
+  /** The observations copied from a Vespera into the working folder. */
+  copies: string[];
   subfolders: boolean;
 }
 
 export const EMPTY_DETECT_WINDOW: DetectWindowState = {
   fits: null,
-  calibration: null,
+  darks: null,
+  flats: null,
+  darkFlats: null,
+  bias: null,
   logs: null,
+  copies: [],
   subfolders: true,
 };
 
-/** « Lancer la détection » needs the frames' folder, whatever the other two
- * hold (a night is born of frames). */
+/** « Lancer la détection » needs images to read: the folder of « Vos
+ * images » or copies of a Vespera (a night is born of images). */
 export function windowReady(state: DetectWindowState): boolean {
-  return Boolean(state.fits);
+  return Boolean(state.fits) || state.copies.length > 0;
 }
 
 /** The location's folder chosen, replaced or removed. */
@@ -37,12 +58,19 @@ export function withFolder(
   return { ...state, [slot]: folder };
 }
 
-/** The request of the engine: one folder at most per location. */
+const one = (folder: string | null): string[] => (folder ? [folder] : []);
+
+/** The request of the engine: one folder at most per location, each
+ * calibration folder with its type. */
 export function buildRequest(state: DetectWindowState): DetectRequest {
   return {
-    fits: state.fits ? [state.fits] : [],
-    calibration: state.calibration ? [state.calibration] : [],
-    logs: state.logs ? [state.logs] : [],
+    fits: [...one(state.fits), ...state.copies],
+    calibration: [],
+    darks: one(state.darks),
+    flats: one(state.flats),
+    darkFlats: one(state.darkFlats),
+    bias: one(state.bias),
+    logs: one(state.logs),
     subfolders: state.subfolders,
   };
 }
@@ -88,29 +116,32 @@ export function isCancelled(code: string): boolean {
   return code === "cancelled";
 }
 
-/** The window opens on the last folders chosen, else empty. */
+/** The step opens empty: the last folder of images is offered beside
+ * « Vos images » (« Dernier dossier utilisé »), never chosen for the person. */
 export function windowFromLast(
-  last: LastFolders | undefined,
+  _last: LastFolders | undefined,
 ): DetectWindowState {
-  return {
-    ...EMPTY_DETECT_WINDOW,
-    fits: last?.fits ?? null,
-    calibration: last?.calibration ?? null,
-    logs: last?.logs ?? null,
-  };
+  return { ...EMPTY_DETECT_WINDOW };
 }
 
-/** The three folders of « Lancer la détection », kept for next time; the
- * folders of the sending are left as they were. */
+/** « Dernier dossier utilisé »: the folder of images read last time. */
+export function lastImagesFolder(last: LastFolders | undefined): string | null {
+  return last?.fits ?? null;
+}
+
+/** The folders of « Lancer la détection » kept for next time (the images and
+ * the logs); the folders of the sending are left as they were. A device's
+ * folder or a Vespera's copies are not « your » folder: kept as they were. */
 export function lastFoldersOf(
   state: DetectWindowState,
   previous: LastFolders | undefined,
+  fromDevice = false,
 ): LastFolders {
+  if (fromDevice || !state.fits) return { ...previous };
   return {
     ...previous,
     fits: state.fits,
-    calibration: state.calibration,
-    logs: state.logs,
+    logs: state.logs ?? previous?.logs ?? null,
   };
 }
 

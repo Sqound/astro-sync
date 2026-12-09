@@ -8,5 +8,6 @@ export { NightWizard } from "./night/NightWizard";
 export { ProgressionScreen } from "./ProgressionScreen";
 export { QueueScreen } from "./QueueScreen";
 export { SessionsScreen } from "./SessionsScreen";
+export { SendEntry } from "./SendEntry";
 export { SettingsScreen } from "./SettingsScreen";
 export { SpaceScreen } from "./SpaceScreen";

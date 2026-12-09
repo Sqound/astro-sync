@@ -88,9 +88,23 @@ fn yes() -> bool {
 pub struct DetectRequest {
     /// The folders of FITS (lights): at least one.
     pub fits: Vec<PathBuf>,
-    /// The folders of calibration frames (darks, flats, dark-flats, bias).
+    /// The folders of calibration frames (darks, flats, dark-flats, bias)
+    /// mixed: the type of each frame is read from its header and its folder.
     #[serde(default)]
     pub calibration: Vec<PathBuf>,
+    /// The folders the person gave as darks only ("The darks"): a frame read
+    /// there is a dark unless a sub-folder of it names another type.
+    #[serde(default)]
+    pub darks: Vec<PathBuf>,
+    /// The folders given as flats only.
+    #[serde(default)]
+    pub flats: Vec<PathBuf>,
+    /// The folders given as dark-flats only.
+    #[serde(default)]
+    pub dark_flats: Vec<PathBuf>,
+    /// The folders given as bias only.
+    #[serde(default)]
+    pub bias: Vec<PathBuf>,
     /// The folders of logs (N.I.N.A., ASIAIR, PHD2).
     #[serde(default)]
     pub logs: Vec<PathBuf>,
@@ -104,6 +118,27 @@ pub struct DetectRequest {
     /// over the `FILTER` cards and over what the folder names say.
     #[serde(default)]
     pub filter: Option<String>,
+}
+
+impl DetectRequest {
+    /// Every calibration folder with the type the person gave it: `None` for
+    /// the mixed folders of [`DetectRequest::calibration`], the type for the
+    /// folders of "The darks", "The flats", "The dark-flats" and "The bias".
+    #[must_use]
+    pub fn calibration_roots(&self) -> Vec<(&PathBuf, Option<FrameType>)> {
+        self.calibration
+            .iter()
+            .map(|p| (p, None))
+            .chain(self.darks.iter().map(|p| (p, Some(FrameType::Dark))))
+            .chain(self.flats.iter().map(|p| (p, Some(FrameType::Flat))))
+            .chain(
+                self.dark_flats
+                    .iter()
+                    .map(|p| (p, Some(FrameType::DarkFlat))),
+            )
+            .chain(self.bias.iter().map(|p| (p, Some(FrameType::Bias))))
+            .collect()
+    }
 }
 
 /// The limits of a declared session (the detection sheet of its sending).
@@ -633,6 +668,19 @@ pub struct DetectedTarget {
     /// puts them in `<target>/input/device/`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub device_images: Vec<String>,
+    /// The poses the device images say they stacked (`STACKCNT`, the
+    /// Vespera's `stackingCount`), all of them: « Master FITS de l'appareil
+    /// (80 poses) ». 0 when there is no device image or it says none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub device_poses: u64,
+    /// What the person chose for a target that has both raw frames and an
+    /// image of its device ("Stack the raw FITS" by default, or "Send the
+    /// master, without stacking"): it decides what is tidied and treated
+    /// ([`DetectedTarget::organised_files`],
+    /// [`DetectedTarget::organised_device_images`]). Absent: both are kept,
+    /// as before the choice existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_choice: Option<SourceChoice>,
     /// Absolute paths, in the order taken.
     pub files: Vec<String>,
     /// The existing session this target's frames go to, when the night has
@@ -655,6 +703,76 @@ pub struct DetectedTarget {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub file_filters: Vec<String>,
     pub existing: TargetMatch,
+}
+
+fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
+
+/// Where the image of a target that has both raw frames and a device image
+/// comes from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourceChoice {
+    /// The raw frames are stacked (the default the review proposes).
+    #[default]
+    Stack,
+    /// The device's image is sent as it is: its master FITS, or its final
+    /// image, without stacking.
+    Device,
+}
+
+impl DetectedTarget {
+    /// The target has both raw frames and an image of its device: the review
+    /// asks which one makes its image.
+    #[must_use]
+    pub fn asks_source(&self) -> bool {
+        !self.files.is_empty() && !self.device_images.is_empty()
+    }
+
+    /// The raw frames that are tidied and stacked: none when the person
+    /// chose the device's image.
+    #[must_use]
+    pub fn organised_files(&self) -> &[String] {
+        if self.asks_source() && self.source_choice == Some(SourceChoice::Device) {
+            &[]
+        } else {
+            &self.files
+        }
+    }
+
+    /// The device images that are tidied: none when the person chose to
+    /// stack the raw frames.
+    #[must_use]
+    pub fn organised_device_images(&self) -> &[String] {
+        if self.asks_source() && self.source_choice == Some(SourceChoice::Stack) {
+            &[]
+        } else {
+            &self.device_images
+        }
+    }
+
+    /// The file names of the device's master FITS the treatment takes as the
+    /// image of its family instead of a stacking: the target has no raw
+    /// frame, or the person chose the device's image. A final image (the
+    /// Vespera's TIFF) is not one: it is sent as it is.
+    #[must_use]
+    pub fn device_masters_used(&self) -> Vec<String> {
+        let uses_device = self.files.is_empty() || self.source_choice == Some(SourceChoice::Device);
+        if !uses_device {
+            return Vec::new();
+        }
+        self.device_images
+            .iter()
+            .filter(|path| !crate::detection::is_final_image_path(Path::new(path)))
+            .filter_map(|path| {
+                Path::new(path)
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .map(str::to_string)
+            })
+            .collect()
+    }
 }
 
 /// How the target was found.
@@ -807,6 +925,16 @@ impl CalibrationNote {
     pub fn sentence(&self) -> String {
         let number = crate::detection::plain_number;
         match self {
+            CalibrationNote::NoDark {
+                exposure_seconds,
+                count,
+                found_seconds,
+            } if found_seconds.is_empty() => format!(
+                // Darks whose exposure no header says: none is named.
+                "No dark of {} s for these frames ({count} dark{} not attached).",
+                number(*exposure_seconds),
+                if *count > 1 { "s" } else { "" },
+            ),
             CalibrationNote::NoDark {
                 exposure_seconds,
                 count,

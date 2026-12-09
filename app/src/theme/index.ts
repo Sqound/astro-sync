@@ -20,3 +20,4 @@ import "./uploads.css";
 import "./processing.css";
 import "./adjust.css";
 import "./share.css";
+import "./update.css";

@@ -727,7 +727,7 @@ test("the summary says the size of the frame kept, after the capture, only when 
   assert.ok(row);
   assert.match(
     flat(plain(row.segs)),
-    /nouvelle capture du plan · image rognée 2 154 × 1 994$/,
+    /nouvelle capture du plan · image rognée 2154 × 1994$/,
   );
   assert.equal(typeof row.segs[row.segs.length - 1], "object");
 });

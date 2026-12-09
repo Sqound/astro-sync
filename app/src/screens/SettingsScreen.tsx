@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { RendersUploadField } from "../components/RendersUploadField";
 import { Icon } from "../components/Icon";
 import { useBuildInfo } from "../components/BuildVersion";
+import { UpdateSettings } from "../components/UpdateSettings";
 import { InfoLine } from "../components/InfoLine";
 import { Notice } from "../components/Notice";
 import { useSnackbar } from "../components/Snackbar";
@@ -454,6 +455,8 @@ function GeneralTab({
           onUnpaired={() => void handleUnpaired()}
         />
       )}
+
+      <UpdateSettings />
 
       {buildInfo && (
         <p className={`${helpTextClassName} as-selectable`}>

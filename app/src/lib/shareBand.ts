@@ -131,7 +131,7 @@ function nightText(
 function exposureText(t: Translate, locale: string, seconds: number): string {
   if (seconds >= 600) return formatDuration(t, seconds * 1000);
   return t("wizard.sending.durationSeconds", {
-    seconds: new Intl.NumberFormat(locale).format(
+    seconds: new Intl.NumberFormat(locale, { useGrouping: false }).format(
       Math.round(seconds * 10) / 10,
     ),
   });

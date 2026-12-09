@@ -402,7 +402,7 @@ function FamilyResult({
         <p className={helpTextClassName}>
           {t("poseStats.familyWidth", {
             exposure,
-            value: new Intl.NumberFormat(locale, {
+            value: new Intl.NumberFormat(locale, { useGrouping: false,
               maximumFractionDigits: 1,
               minimumFractionDigits: 1,
             }).format(family.familyShape.fwhmPixels),
@@ -556,7 +556,7 @@ export function PoseTable({
   const number = (value: number | null, digits: number) =>
     value === null
       ? "—"
-      : new Intl.NumberFormat(locale, {
+      : new Intl.NumberFormat(locale, { useGrouping: false,
           minimumFractionDigits: digits,
           maximumFractionDigits: digits,
         }).format(value);
@@ -652,7 +652,7 @@ function CurvesView({
   const { t, locale } = useI18n();
   const pattern = `as-poses-hatch-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const number = (value: number, metric: Metric) =>
-    new Intl.NumberFormat(locale, {
+    new Intl.NumberFormat(locale, { useGrouping: false,
       maximumFractionDigits:
         metric === "eccentricity" ? 2 : metric === "fwhm" ? 1 : 0,
       minimumFractionDigits:

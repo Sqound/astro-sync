@@ -107,6 +107,26 @@ test("a dark that does not fit and a filter without flats are warnings, with the
   same(darksToSee([flat]), 0);
 });
 
+test("darks whose exposure is unknown are counted without a « de » left empty, in every language", () => {
+  const unknown: CalibrationNote = { ...NO_DARK, count: 22, foundSeconds: [] };
+  same(
+    plain(calibrationNoteText(fr, "fr", unknown)),
+    "Pas de dark de 32 s pour ces poses (22 darks non rattachés).",
+  );
+  for (const locale of SUPPORTED_LOCALES) {
+    const text = calibrationNoteText(createTranslator(locale), locale, unknown);
+    assert.ok(!/\{|\(\s|\s\s|de\s+non|of\s+not/.test(text), `${locale}: ${text}`);
+    assert.ok(text.includes("22"), `${locale}: ${text}`);
+  }
+});
+
+test("an exposure is never a raw float: 1/6 s reads 0,167 s", () => {
+  same(
+    plain(calibrationNoteText(fr, "fr", { ...NO_DARK, exposureSeconds: 0.1666667 })),
+    "Pas de dark de 0,167 s pour ces poses (10 darks de 30 s non rattachés).",
+  );
+});
+
 test("No dark at all, and no flat at all, are informations", () => {
   const dark: CalibrationNote = { code: "noDarkAtAll", exposureSeconds: 32 };
   const flat: CalibrationNote = { code: "noFlatAtAll", filter: "V" };

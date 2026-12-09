@@ -6,6 +6,8 @@
 export type ScreenId =
   | "home"
   | "sessions"
+  /** The list of the sessions, behind « Envoyer vos nuits » (`sessions`). */
+  | "sessionsList"
   | "night"
   | "progression"
   | "logs"
@@ -107,6 +109,7 @@ export function menuEntryOf(screen: ScreenId, importShown = false): ScreenId {
       return importShown ? "import" : "sessions";
     case "night":
     case "dryRun":
+    case "sessionsList":
       return "sessions";
     case "dependencies":
       return "settings";

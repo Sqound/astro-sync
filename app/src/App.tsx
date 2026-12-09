@@ -22,6 +22,7 @@ import {
   useCapabilities,
 } from "./components/CapabilitiesProvider";
 import { ServiceWaitBanner } from "./components/ServiceWaitBanner";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { OpenFailureReporter } from "./components/OpenFailureReporter";
 import { SnackbarProvider } from "./components/Snackbar";
 import { ImportProvider, useImport } from "./components/ImportProvider";
@@ -53,6 +54,7 @@ import {
   ImportScreen,
   QueueScreen,
   SessionsScreen,
+  SendEntry,
   SettingsScreen,
   SpaceScreen,
 } from "./screens";
@@ -268,6 +270,8 @@ function AppShell() {
         {/* Whatever the screen, a call waiting on a slow service says
             so in a snackbar and can be cancelled. */}
         <ServiceWaitBanner />
+        {/* A new version of Astro Sync, whatever the screen. */}
+        <UpdateBanner />
         {screen === "home" && (
           <HomeScreen
             key={spaceVersion}
@@ -285,15 +289,24 @@ function AppShell() {
           />
         )}
         {screen === "sessions" && (
+          <SendEntry
+            onDetect={openImport}
+            onManual={() => setScreen("sessionsList")}
+            onSessions={() => setScreen("sessionsList")}
+          />
+        )}
+        {screen === "sessionsList" && (
           <SessionsScreen
             capabilitiesState={capabilitiesState}
             onOpenNight={openNight}
             onImport={openImport}
+            onBack={() => setScreen("sessions")}
           />
         )}
         {screen === "import" && (
           <ImportScreen
             onLeave={() => setScreen("sessions")}
+            onSessions={() => setScreen("sessionsList")}
             onOpenNight={openNight}
             onOpen={setScreen}
           />
@@ -305,7 +318,7 @@ function AppShell() {
             initialStep={night.step}
             initialTarget={night.targetId}
             capabilitiesState={capabilitiesState}
-            onBack={() => setScreen("sessions")}
+            onBack={() => setScreen("sessionsList")}
             onOpen={setScreen}
           />
         )}

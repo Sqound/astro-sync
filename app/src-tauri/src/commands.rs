@@ -859,6 +859,8 @@ pub async fn upload_next<R: Runtime>(
     target_ids: Vec<String>,
 ) -> Result<Option<UploadOutcomePayload>, CommandError> {
     run_blocking(move || {
+        // A restart for an update waits for the end of this sending.
+        let _sending = crate::updater::Sending::start();
         let paths = paths::resolve(&app)?;
         let (portal_url, token) = require_portal_and_token(&app)?;
         let queue = paths::open_queue(&paths)?;
@@ -944,6 +946,8 @@ pub async fn upload_all<R: Runtime>(
     target_ids: Vec<String>,
 ) -> Result<usize, CommandError> {
     run_blocking(move || {
+        // A restart for an update waits for the end of this sending.
+        let _sending = crate::updater::Sending::start();
         let paths = paths::resolve(&app)?;
         let (portal_url, token) = require_portal_and_token(&app)?;
         let queue = paths::open_queue(&paths)?;

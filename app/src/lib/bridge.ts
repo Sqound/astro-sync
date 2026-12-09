@@ -3433,7 +3433,13 @@ export function onPlanImage(
 /** `session_detection::DetectRequest`. */
 export interface DetectRequest {
   fits: string[];
+  /** Calibration folders of mixed types. */
   calibration: string[];
+  /** Folders the person gave as one type: « Les darks », « Les flats »… */
+  darks?: string[];
+  flats?: string[];
+  darkFlats?: string[];
+  bias?: string[];
   logs: string[];
   subfolders: boolean;
   scope?: SessionScope | null;
@@ -3606,8 +3612,16 @@ export interface DetectedTarget {
   /** The images a known device stacked for this target and night: not
    * poses, put in `device/` by « Ranger les fichiers ». */
   deviceImages?: string[];
+  /** The poses the device images say they stacked, all of them. */
+  devicePoses?: number;
+  /** Raw frames and a device image: stack the raw frames (`stack`) or send
+   * the device's image (`device`); absent, both are kept. */
+  sourceChoice?: SourceChoice | null;
   existing: TargetMatch;
 }
+
+/** What makes the image of a target that has raw frames and a device image. */
+export type SourceChoice = "stack" | "device";
 
 export type SessionMatch =
   | { kind: "create" }
@@ -4067,6 +4081,9 @@ export interface TreatmentNight {
     designation: string;
     folderName: string;
     frames: number;
+    /** The device's master FITS the stacking takes instead of the poses
+     * (`stacking_run`'s `device`): no raw frame, or the device's image chosen. */
+    deviceFiles?: string[];
   }[];
   linked: number;
   alreadyThere: number;
@@ -4417,4 +4434,149 @@ export interface SavedImport {
 
 export function imageAdjustSavedImport(): Promise<SavedImport | null> {
   return invoke<SavedImport | null>("image_adjust_saved_import");
+}
+
+/* ------------------------- Smart telescopes found ------------------------- */
+
+/** A Seestar or a DWARF plugged in over USB (`smart_devices::FoundDevice`). */
+export interface FoundDevice {
+  kind: "seestar" | "dwarf";
+  name: string;
+  volume: string;
+  volumePath: string;
+  /** The folder the detection reads: `MyWorks/` or `Astronomy/`. */
+  folder: string;
+  folderName: string;
+  /** The device's own darks beside its folder (the Seestar's
+   * `darklibrary/`), pre-filled as « Les darks ». */
+  darks?: string | null;
+}
+
+/** « Chercher à nouveau »: the devices plugged in now (read only). */
+export function smartDevicesFind(): Promise<FoundDevice[]> {
+  return invoke<FoundDevice[]>("smart_devices_find");
+}
+
+export interface VesperaNetwork {
+  ssid: string;
+  connected: boolean;
+}
+
+export interface VesperaFound {
+  networks: VesperaNetwork[];
+  /** The network the computer is on: the one it goes back to. */
+  current: string | null;
+  /** The system hid the names of the networks in range (macOS without the
+   * location permission): a Vespera may be there unseen. */
+  namesUnknown?: boolean;
+  /** The name of the current network could not say (unknown, or a
+   * Vespera's) and a Vespera answered at `10.0.0.1`: the computer is on its
+   * network. */
+  answering?: boolean;
+  /** macOS refused Astro Sync the local network (Privacy & Security, Local
+   * Network). */
+  localNetworkBlocked?: boolean;
+}
+
+export function vesperaFind(): Promise<VesperaFound> {
+  return invoke<VesperaFound>("vespera_find");
+}
+
+export type VesperaConnect =
+  | { kind: "connected"; previous: string | null }
+  | { kind: "manual"; previous: string | null };
+
+/** « Se connecter à la Vespera »: Astro Sync joins its network itself, or
+ * answers `manual` (the person joins it in the system's settings). */
+export function vesperaConnect(ssid: string): Promise<VesperaConnect> {
+  return invoke<VesperaConnect>("vespera_connect", { ssid });
+}
+
+/** What « Vérifier la connexion » found: on the Vespera's network, no
+ * Vespera there, or macOS refused Astro Sync the local network. */
+export type VesperaCheck = "on" | "absent" | "blocked";
+
+/** « Vérifier la connexion »: on the network `ssid`, or (`null`: the names
+ * are hidden) a Vespera answers on the computer's network. */
+export function vesperaCheck(ssid: string | null): Promise<VesperaCheck> {
+  return invoke<VesperaCheck>("vespera_check", { ssid });
+}
+
+export interface VesperaFile {
+  remotePath: string;
+  relativePath: string;
+  size: number;
+}
+
+export interface VesperaObservation {
+  name: string;
+  remoteDir: string;
+  date: string | null;
+  target: string | null;
+  files: VesperaFile[];
+  bytes: number;
+  hasFinalImage: boolean;
+  hasFits: boolean;
+  fitsCount: number;
+  /** Copied by a reading before (`copied`), partly (`partial`), or not. */
+  copied: "new" | "copied" | "partial";
+}
+
+export interface VesperaListing {
+  observations: VesperaObservation[];
+  /** `<working folder>/vespera`. */
+  folder: string;
+}
+
+export function vesperaList(): Promise<VesperaListing> {
+  return invoke<VesperaListing>("vespera_list");
+}
+
+export interface VesperaCopyProgress {
+  observation: string;
+  file: string;
+  filesDone: number;
+  filesTotal: number;
+  bytesDone: number;
+  bytesTotal: number;
+  /** The Vespera went away: Astro Sync tries again. */
+  lost: boolean;
+  finishedObservations: string[];
+}
+
+export interface VesperaCopyOutcome {
+  folders: string[];
+  files: number;
+  bytes: number;
+  resumed: number;
+  conflicts: string[];
+}
+
+/** « Copier et lire »: « Arrêter la copie » is `localWorkCancel`. */
+export function vesperaCopy(
+  observations: VesperaObservation[],
+): Promise<VesperaCopyOutcome> {
+  return invoke<VesperaCopyOutcome>("vespera_copy", { observations });
+}
+
+export const VESPERA_COPY_EVENT = "vespera-copy";
+
+export function onVesperaCopy(
+  handler: (progress: VesperaCopyProgress) => void,
+): Promise<UnlistenFn> {
+  return listen<VesperaCopyProgress>(VESPERA_COPY_EVENT, (event) =>
+    handler(event.payload),
+  );
+}
+
+export type RestoreOutcome =
+  | { kind: "restored"; network: string }
+  | { kind: "failed"; network: string }
+  | { kind: "nothing-to-restore" };
+
+/** Back to the network the computer was on. */
+export function vesperaRestore(
+  previous: string | null,
+): Promise<RestoreOutcome> {
+  return invoke<RestoreOutcome>("vespera_restore", { previous });
 }

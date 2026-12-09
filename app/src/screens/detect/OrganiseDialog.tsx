@@ -162,7 +162,7 @@ export function OrganiseDialog({
   const plan = rawPlan ? planToChange(rawPlan) : undefined;
   const countText = (base: string, count: number) =>
     pluralText(t, locale, base, count, {
-      count: new Intl.NumberFormat(locale).format(count),
+      count: new Intl.NumberFormat(locale, { useGrouping: false }).format(count),
     });
 
   function keep() {
@@ -179,12 +179,12 @@ export function OrganiseDialog({
     overview && counts
       ? emphasise(
           t("organise.summary", {
-            count: new Intl.NumberFormat(locale).format(overview.files),
-            frames: new Intl.NumberFormat(locale).format(counts.frames),
-            calibration: new Intl.NumberFormat(locale).format(
+            count: new Intl.NumberFormat(locale, { useGrouping: false }).format(overview.files),
+            frames: new Intl.NumberFormat(locale, { useGrouping: false }).format(counts.frames),
+            calibration: new Intl.NumberFormat(locale, { useGrouping: false }).format(
               counts.calibration,
             ),
-            logs: new Intl.NumberFormat(locale).format(counts.logs),
+            logs: new Intl.NumberFormat(locale, { useGrouping: false }).format(counts.logs),
             size: formatBytes(t, overview.bytes, locale),
             path: source,
           }),
@@ -198,11 +198,11 @@ export function OrganiseDialog({
   const sentenceText =
     mode === "copy" && typeof free === "number"
       ? t("organise.copyLineFree", {
-          count: new Intl.NumberFormat(locale).format(files),
+          count: new Intl.NumberFormat(locale, { useGrouping: false }).format(files),
           free: formatSize(t, free, locale),
         })
       : t(modeSentenceKey(mode), {
-          count: new Intl.NumberFormat(locale).format(files),
+          count: new Intl.NumberFormat(locale, { useGrouping: false }).format(files),
           path: source,
         });
   const treeText =
@@ -271,7 +271,7 @@ export function OrganiseDialog({
             {inPlace > 0 && overview && overview.files > 0 && (
               <p className={helpTextClassName}>
                 {t("import.tidy.sheetInPlace", {
-                  count: new Intl.NumberFormat(locale).format(inPlace),
+                  count: new Intl.NumberFormat(locale, { useGrouping: false }).format(inPlace),
                 })}
               </p>
             )}

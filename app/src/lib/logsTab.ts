@@ -14,7 +14,7 @@ import type {
 } from "./bridge";
 import { dayInSentence } from "./tabs.ts";
 import { listText } from "./wizardFiles.ts";
-import { formatSize, pluralText } from "./written.ts";
+import { formatSize, pluralText, dateFormat } from "./written.ts";
 
 type Translate = (key: string, params?: TranslateParams) => string;
 
@@ -63,7 +63,7 @@ export function logLine(
 
 /** « 5 oct. »: the evening without its weekday. */
 function dayWithoutWeekday(eveningDate: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "short",
     timeZone: "UTC",
@@ -92,7 +92,7 @@ export function replacesLine(
 function shortDay(instant: string, locale: string): string {
   const date = new Date(instant);
   if (Number.isNaN(date.getTime())) return instant;
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "short",
   }).format(date);
@@ -112,7 +112,7 @@ export function nightGuidingRms(report: SessionReport): number | null {
 }
 
 function twoDecimals(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(locale, { useGrouping: false,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value);

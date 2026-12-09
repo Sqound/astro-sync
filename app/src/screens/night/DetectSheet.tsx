@@ -26,7 +26,7 @@ import {
 import { isCancelled, isScanPhase, type ScanPhase } from "../../lib/detectFlow";
 import { withUtcOffsets } from "../../lib/detectPlaces";
 import { formatBytes, formatError } from "../../lib/format";
-import { formatMinutes } from "../../lib/written";
+import { formatExposure, formatMinutes } from "../../lib/written";
 import { displayPath, homeOf } from "../../lib/home";
 import {
   emphasise,
@@ -294,10 +294,12 @@ export function DetectSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tidy, nightFolder, mode]);
 
-  const fmt = (value: number) => new Intl.NumberFormat(locale).format(value);
+  const fmt = (value: number) => new Intl.NumberFormat(locale, { useGrouping: false }).format(value);
   const seconds = (values: number[]) =>
     values
-      .map((value) => t("common.secondsShort", { count: fmt(value) }))
+      .map((value) =>
+        t("common.secondsShort", { count: formatExposure(value, locale) }),
+      )
       .join(", ");
   const toggle = (id: string) =>
     setOpen((current) => {
@@ -962,7 +964,7 @@ function groupLine(
 ): string {
   const parts = [
     pluralText(t, locale, "wizard.files.frames", group.frames, {
-      count: new Intl.NumberFormat(locale).format(group.frames),
+      count: new Intl.NumberFormat(locale, { useGrouping: false }).format(group.frames),
     }),
   ];
   if (group.exposures.length > 0) parts.push(seconds(group.exposures));
@@ -1058,7 +1060,7 @@ function FileList({
       {more > 0 && (
         <p className="as-send-files__more">
           {t("wizard.detect.more", {
-            count: new Intl.NumberFormat(locale).format(more),
+            count: new Intl.NumberFormat(locale, { useGrouping: false }).format(more),
           })}
         </p>
       )}

@@ -27,6 +27,7 @@ import {
   type ScanPhase,
 } from "./detectFlow.ts";
 import type { ReviewState } from "./detectReview";
+import { NO_DEVICE, type DeviceState } from "./deviceFlow.ts";
 import {
   draftPlan,
   draftReducer,
@@ -176,6 +177,8 @@ export interface ImportState {
   choices: DetectWindowState;
   /** The last folders were read once (the window opens on them). */
   choicesRead: boolean;
+  /** The smart telescopes found for step 1 (a Seestar, a DWARF, a Vespera). */
+  device: DeviceState;
   /** Why the last gesture of the current step could not be done. */
   error: string | null;
   /** The scan running, or `null`. */
@@ -256,6 +259,7 @@ export const NO_IMPORT: ImportState = {
   reached: 1,
   choices: EMPTY_DETECT_WINDOW,
   choicesRead: false,
+  device: NO_DEVICE,
   error: null,
   scan: null,
   proposal: null,
@@ -296,6 +300,7 @@ export type ImportAction =
   | { type: "close" }
   | { type: "choicesRead"; choices: DetectWindowState }
   | { type: "choices"; choices: DetectWindowState }
+  | { type: "device"; change: (device: DeviceState) => DeviceState }
   | { type: "scanStart" }
   | { type: "scanProgress"; read: number; total: number; current?: string }
   /** The search for the files, before any header: how many met, in which folder. */
@@ -390,6 +395,8 @@ export function importReducer(
         : { ...state, choices: action.choices, choicesRead: true };
     case "choices":
       return { ...state, choices: action.choices, choicesRead: true };
+    case "device":
+      return { ...state, device: action.change(state.device) };
     case "scanStart":
       return {
         ...state,
@@ -918,9 +925,20 @@ export interface FootRule {
  * `none`); `ready`: the folders let the detection start. The stacking of
  * step 3 is local and never gated by the offer.
  */
+/** Why « Lancer la détection » cannot start, said by the button: this
+ * computer is not connected to a space (first: choosing a folder would not
+ * help), or no folder of images is chosen. `null` when it can. */
+export function startBlock(options: {
+  ready: boolean;
+  unpaired?: boolean;
+}): "unpaired" | "needImages" | null {
+  if (options.unpaired) return "unpaired";
+  return options.ready ? null : "needImages";
+}
+
 export function footRule(
   state: ImportState,
-  options: { ready?: boolean; canCreate?: boolean } = {},
+  options: { ready?: boolean; canCreate?: boolean; unpaired?: boolean } = {},
 ): FootRule {
   const previous = previousOf(state);
   switch (state.step) {
@@ -930,7 +948,10 @@ export function footRule(
         : {
             previous: null,
             secondary: null,
-            primary: { kind: "startScan", enabled: options.ready === true },
+            primary: {
+              kind: "startScan",
+              enabled: options.ready === true && options.unpaired !== true,
+            },
           };
     case 2:
       return reviewReadOnly(state)
@@ -1347,9 +1368,6 @@ export interface ImportPresence {
   /** Something was written to the space (step 4's primary created the
    * sessions); before, the card says nothing is. */
   written: boolean;
-  /** « Abandonner l'import » asks first: the treatments may have made
-   * provisional folders, which it removes. */
-  confirmAbandon: boolean;
 }
 
 /**
@@ -1389,7 +1407,6 @@ export function importPresence(state: ImportState): ImportPresence {
     step: state.step,
     job,
     written: state.created !== null,
-    confirmAbandon: state.local !== null,
   };
 }
 

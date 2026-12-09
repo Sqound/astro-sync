@@ -5,8 +5,11 @@ import {
   formatBytes,
   formatDateTime,
   formatDay,
+  formatExposure,
   pluralText,
 } from "./written.ts";
+import { nightDay } from "./nights.ts";
+import { dayMonth, eveningLabel } from "./detectReview.ts";
 import { createTranslator } from "../i18n/locale.ts";
 import { errorReason } from "./errorReason.ts";
 
@@ -156,4 +159,24 @@ test("a failed read says its reason by the code, in the language of the window; 
   // Not a CommandError.
   assert.equal(errorReason(en, new Error("boom")), "boom");
   assert.equal(errorReason(en, "plain"), "plain");
+});
+
+test("the first of the month is « 1er » in French, only there", () => {
+  assert.equal(nightDay("2026-12-01T12:00:00Z", "fr", "UTC"), "Mar. 1er déc.");
+  assert.equal(eveningLabel("2026-12-01", "fr"), "Mar. 1er déc.");
+  assert.equal(dayMonth("2026-12-01", "fr"), "1er décembre");
+  assert.equal(formatDay("2026-12-01T12:00:00Z", "fr", "UTC"), "mar. 1er déc.");
+  assert.equal(eveningLabel("2026-12-11", "fr"), "Ven. 11 déc.");
+  assert.equal(eveningLabel("2026-12-21", "fr"), "Lun. 21 déc.");
+  assert.equal(nightDay("2026-12-01T12:00:00Z", "en", "UTC"), "Tue, Dec 1");
+});
+
+test("an exposure is rounded, in the decimal mark of the language, never a raw float", () => {
+  assert.equal(formatExposure(0.1666667, "fr"), "0,167");
+  assert.equal(formatExposure(0.1666667, "en"), "0.167");
+  assert.equal(formatExposure(0.0001, "fr"), "0,0001");
+  assert.equal(formatExposure(1, "fr"), "1");
+  assert.equal(formatExposure(15, "fr"), "15");
+  assert.equal(formatExposure(2.5, "de"), "2,5");
+  assert.equal(formatExposure(1200, "fr"), "1200");
 });

@@ -298,7 +298,10 @@ pub fn plan_organise_named(
                 crate::working_folder::TargetPart::Lights,
                 layout,
             );
-            for (index, file) in target.files.iter().enumerate() {
+            // The person's choice between the raw frames and the device's
+            // image decides which of them is tidied.
+            let files = target.organised_files();
+            for (index, file) in files.iter().enumerate() {
                 let dir = match target.file_filters.get(index).filter(|f| !f.is_empty()) {
                     Some(filter) => lights.join(clean(filter)),
                     None => lights.clone(),
@@ -319,7 +322,7 @@ pub fn plan_organise_named(
                 crate::working_folder::TargetPart::Processed,
                 layout,
             );
-            for file in &target.device_images {
+            for file in target.organised_device_images() {
                 let dir = if crate::detection::is_final_image_path(Path::new(file)) {
                     &processed
                 } else {

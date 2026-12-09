@@ -39,6 +39,7 @@ import {
   formatMinutes,
   formatSize,
   pluralText,
+  dateFormat,
 } from "./written.ts";
 
 type Translate = (key: string, params?: TranslateParams) => string;
@@ -98,7 +99,7 @@ export function eveningDay(eveningDate: string, locale: string): string {
 export function eveningShort(eveningDate: string, locale: string): string {
   const date = new Date(`${eveningDate}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) return eveningDate;
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "long",
     timeZone: "UTC",
@@ -130,7 +131,7 @@ export function planName(project: NightProject): string {
 /* ------------------------- « Intégration de la nuit » --------------------- */
 
 function number(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(
+  return new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 1 }).format(
     value,
   );
 }
@@ -777,8 +778,8 @@ export function multiNightSummary(
                   " · ",
                   {
                     strong: t("multiNight.summary.cropped", {
-                      width: new Intl.NumberFormat(locale).format(framed.width),
-                      height: new Intl.NumberFormat(locale).format(
+                      width: new Intl.NumberFormat(locale, { useGrouping: false }).format(framed.width),
+                      height: new Intl.NumberFormat(locale, { useGrouping: false }).format(
                         framed.height,
                       ),
                     }),

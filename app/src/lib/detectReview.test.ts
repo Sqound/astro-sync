@@ -4,6 +4,8 @@ import test from "node:test";
 import { DETECT_USER, PROPOSAL, PROPOSAL_FREE } from "./detect-fixtures.mjs";
 import type { Proposal } from "./bridge.ts";
 import {
+  equipmentNames,
+  smartModelLabel,
   answerLine,
   borrowsCalibration,
   buildRequest,
@@ -493,4 +495,30 @@ test("a place to create with its name emptied waits for a name: « Continuer » 
     [],
   );
   assert.equal(isBlankName(" Col de l'arrière-pays "), false);
+});
+
+test("the equipment a file names twice is written once", () => {
+  assert.deepEqual(equipmentNames("DWARF mini", "DWARF mini"), ["DWARF mini"]);
+  assert.deepEqual(equipmentNames("DWARF  Mini ", "dwarf mini"), ["DWARF  Mini"]);
+  assert.deepEqual(equipmentNames("Seestar S50", "ZWO ASI585MC"), [
+    "Seestar S50",
+    "ZWO ASI585MC",
+  ]);
+  assert.deepEqual(equipmentNames(null, "ASI2600MM", ""), ["ASI2600MM"]);
+});
+
+test("a smart telescope's raw header is read as its model", () => {
+  assert.equal(smartModelLabel("vespera2-d83addf3001a"), "Vespera II");
+  assert.equal(smartModelLabel("Vespera II"), "Vespera II");
+  assert.equal(smartModelLabel("S50 Pro_12ab"), "Seestar S50 Pro");
+  assert.equal(smartModelLabel("Seestar S50"), "Seestar S50");
+  assert.equal(smartModelLabel("DWARF mini"), "DWARF mini");
+  assert.equal(smartModelLabel("ZWO ASI585MC"), null);
+  assert.equal(smartModelLabel(null), null);
+});
+
+test("the total of a target is the sum of its poses: 709 poses of 1/6 s are 2 min", () => {
+  // IC 1517 on the DWARF: 709 poses of 0.1666667 s, 118 s in all.
+  assert.equal(formatHours(709 * 0.1666667), "2 min");
+  assert.equal(formatHours(709 * 0.1666667 + 15), "2 min");
 });

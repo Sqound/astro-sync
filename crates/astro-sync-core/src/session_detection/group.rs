@@ -900,6 +900,11 @@ pub(super) fn group(
                 solve_failure: solve_failures.get(&key).cloned(),
                 solved_position: solved_positions.get(&key).copied(),
                 device_images: stood_in.iter().map(|l| l.frame.display()).collect(),
+                device_poses: stood_in
+                    .iter()
+                    .filter_map(|l| l.frame.device.as_ref().map(|d| d.poses))
+                    .sum(),
+                source_choice: None,
                 files: lights.iter().map(|l| l.frame.display()).collect(),
                 file_times: lights.iter().map(|l| iso(l.start)).collect(),
                 file_filters: if lights.iter().any(|l| l.frame.filter.is_some()) {
@@ -1010,7 +1015,10 @@ pub(super) fn group(
                                 .any(|file| same_folder(Path::new(file), &frame.path))
                     })
                 })
-                .map(|target| target.device_images.push(frame.display()))
+                .map(|target| {
+                    target.device_images.push(frame.display());
+                    target.device_poses += frame.device.as_ref().map_or(0, |d| d.poses);
+                })
                 .is_some()
         });
         if !taken {

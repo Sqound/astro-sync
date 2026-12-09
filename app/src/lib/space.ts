@@ -14,6 +14,7 @@ import {
   shippedLocaleFor,
   type TranslateParams,
 } from "../i18n/locale.ts";
+import { dateFormat } from "./written.ts";
 
 type Translate = (key: string, params?: TranslateParams) => string;
 
@@ -129,7 +130,7 @@ export function whenText(
   if (day(at) === day(now)) {
     return t("space.when.today", { time });
   }
-  const date = new Intl.DateTimeFormat(locale, {
+  const date = dateFormat(locale, {
     day: "numeric",
     month: "short",
     timeZone,

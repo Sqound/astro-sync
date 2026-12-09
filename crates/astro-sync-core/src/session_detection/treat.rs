@@ -42,6 +42,11 @@ pub struct TreatmentTarget {
     /// Its folder in the night's folder (`stacking_run`'s `targetFolder`).
     pub folder_name: String,
     pub frames: usize,
+    /// The device's master FITS (names in `<target>/input/device/`) the
+    /// stacking takes instead of the poses (`stacking_run`'s `device`): the
+    /// target has no raw frame, or the person chose the device's image.
+    #[serde(default)]
+    pub device_files: Vec<String>,
 }
 
 /// A night of the working folder, ready for the treatments of its targets.
@@ -213,6 +218,7 @@ pub fn prepare_treatments(
                             |f| f.folder_name.clone(),
                         ),
                     frames: t.frames,
+                    device_files: t.device_masters_used(),
                 })
                 .collect(),
             linked: outcome.done,

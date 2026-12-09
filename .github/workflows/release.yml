@@ -25,6 +25,16 @@ name: Release
 #   astro-sync-cli_windows_x64.zip      astro-sync-cli_linux_x64.tar.gz
 #   SHA256SUMS.txt                      the checksums of every file of the release
 #
+# and, for the update of the application by itself (`app/src-tauri/src/
+# updater.rs`, which reads `releases/latest/download/latest.json`):
+#
+#   Astro-Sync_macos_arm64.app.tar.gz(.sig)  Astro-Sync_macos_x64.app.tar.gz(.sig)
+#   Astro-Sync_windows_x64-setup.exe.sig     Astro-Sync_linux_x64.AppImage.sig
+#   latest.json                         the version, its notes (its section of
+#                                       CHANGELOG.md), and for each system the
+#                                       address of its file in this release and
+#                                       its signature (`tool/updater-manifest.mjs`)
+#
 # Signing. Each system is signed when ALL of its secrets are set (repository
 # settings, "Secrets and variables" > "Actions"); with none of them it is built
 # UNSIGNED and the run says so (a warning, the run's summary, the release
@@ -47,6 +57,17 @@ name: Release
 #            certificate of the SignPath Foundation for open-source projects).
 #   Linux    no signature: the .deb and the .AppImage are checked against
 #            SHA256SUMS.txt.
+#   Updates  TAURI_SIGNING_PRIVATE_KEY   the private key of the updater
+#                                        (`tauri signer generate`)
+#            TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+#            ALWAYS required, with the public key in `app/src-tauri/
+#            tauri.conf.json` (`plugins.updater.pubkey`): an application that
+#            checks signatures must never be released without the files it
+#            checks. The .app.tar.gz and the .AppImage are signed by Tauri
+#            (`createUpdaterArtifacts`, set for the release builds only, so
+#            that a local build needs no key); the Windows installer is
+#            signed after SignPath, which changes its bytes. Every signature
+#            is checked against the public key before latest.json is written.
 #
 # Only actions published by GitHub (`actions/*`) and the SignPath action are
 # used, so the repository may allow those alone.
@@ -112,6 +133,21 @@ jobs:
             }
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ntag=${tag}\n`);
           JS
+
+      - name: The updater's public key and its secrets
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          node tool/updater-manifest.mjs key app/src-tauri/tauri.conf.json
+          missing=""
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || missing="$missing TAURI_SIGNING_PRIVATE_KEY"
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ] || missing="$missing TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error title=Updater secrets missing::Missing:$missing. The application checks the signature of its updates: a release is never built without them."
+            exit 1
+          fi
 
   macos:
     name: macOS ${{ matrix.arch }}
@@ -183,6 +219,8 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           TRIPLE: ${{ matrix.triple }}
           ARCH: ${{ matrix.arch }}
         run: |
@@ -197,7 +235,10 @@ jobs:
                   APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_CONTENT
           fi
 
-          npm run tauri -- build --target "$TRIPLE" --bundles app,dmg
+          # The .app.tar.gz of the updater is made from the .app once Tauri
+          # has signed, notarized and stapled it.
+          npm run tauri -- build --target "$TRIPLE" --bundles app,dmg \
+            --config '{"bundle":{"createUpdaterArtifacts":true}}'
 
           dmg="$(find "src-tauri/target/$TRIPLE/release/bundle/dmg" -name '*.dmg' -print -quit)"
           test -n "$dmg"
@@ -223,8 +264,13 @@ jobs:
             rm -f "$key_file"
           fi
 
+          updater="$(find "src-tauri/target/$TRIPLE/release/bundle/macos" -name '*.app.tar.gz' -print -quit)"
+          test -s "$updater" && test -s "$updater.sig"
+
           mkdir -p ../dist
           cp "$dmg" "../dist/Astro-Sync_macos_${ARCH}.dmg"
+          cp "$updater" "../dist/Astro-Sync_macos_${ARCH}.app.tar.gz"
+          cp "$updater.sig" "../dist/Astro-Sync_macos_${ARCH}.app.tar.gz.sig"
 
       - name: Build the command line
         env:
@@ -346,6 +392,17 @@ jobs:
           Copy-Item "$source/Astro-Sync_windows_x64-setup.exe" dist/
           Compress-Archive -Path "$source/astro-sync.exe" -DestinationPath dist/astro-sync-cli_windows_x64.zip
 
+      - name: Sign the installer for the updater (after SignPath, which changes its bytes)
+        shell: bash
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          npm run tauri -- signer sign ../dist/Astro-Sync_windows_x64-setup.exe
+          test -s ../dist/Astro-Sync_windows_x64-setup.exe.sig
+
       - uses: actions/upload-artifact@v4
         with:
           name: astro-sync-windows-x64
@@ -392,14 +449,22 @@ jobs:
         run: bash tool/keyring-smoke.sh
 
       - name: Build the .deb, the .AppImage and the command line
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          (cd app && npm run tauri -- build --bundles deb,appimage)
+          # Only the AppImage updates itself; its signature is the updater's.
+          (cd app && npm run tauri -- build --bundles deb,appimage \
+            --config '{"bundle":{"createUpdaterArtifacts":true}}')
           cargo build --release -p astro-sync-cli
           bundle=app/src-tauri/target/release/bundle
           mkdir -p dist
           cp "$(find "$bundle/deb" -name '*.deb' -print -quit)" dist/Astro-Sync_linux_x64.deb
-          cp "$(find "$bundle/appimage" -name '*.AppImage' -print -quit)" dist/Astro-Sync_linux_x64.AppImage
+          appimage="$(find "$bundle/appimage" -name '*.AppImage' -print -quit)"
+          test -s "$appimage" && test -s "$appimage.sig"
+          cp "$appimage" dist/Astro-Sync_linux_x64.AppImage
+          cp "$appimage.sig" dist/Astro-Sync_linux_x64.AppImage.sig
           tar -C target/release -czf dist/astro-sync-cli_linux_x64.tar.gz astro-sync
 
       - uses: actions/upload-artifact@v4
@@ -416,6 +481,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The manifest's tool, the changelog and the public key, beside the files.
+      - uses: actions/checkout@v4
+        with:
+          path: source
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
       - uses: actions/download-artifact@v4
         with:
           pattern: astro-sync-*
@@ -429,9 +503,27 @@ jobs:
           ls -l
           expected="Astro-Sync_linux_x64.AppImage Astro-Sync_linux_x64.deb Astro-Sync_macos_arm64.dmg
             Astro-Sync_macos_x64.dmg Astro-Sync_windows_x64-setup.exe astro-sync-cli_linux_x64.tar.gz
-            astro-sync-cli_macos_arm64.tar.gz astro-sync-cli_macos_x64.tar.gz astro-sync-cli_windows_x64.zip"
+            astro-sync-cli_macos_arm64.tar.gz astro-sync-cli_macos_x64.tar.gz astro-sync-cli_windows_x64.zip
+            Astro-Sync_macos_arm64.app.tar.gz Astro-Sync_macos_arm64.app.tar.gz.sig
+            Astro-Sync_macos_x64.app.tar.gz Astro-Sync_macos_x64.app.tar.gz.sig
+            Astro-Sync_windows_x64-setup.exe.sig Astro-Sync_linux_x64.AppImage.sig"
           for file in $expected; do test -s "$file" || { echo "::error::Missing: $file"; exit 1; }; done
-          [ "$(ls | wc -l)" -eq 9 ] || { echo "::error::Unexpected files in the release."; exit 1; }
+          [ "$(ls | wc -l)" -eq 15 ] || { echo "::error::Unexpected files in the release."; exit 1; }
+
+      - name: latest.json (the update inside the application)
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # The files of THIS release, by their names without a version; each
+          # signature is checked against the public key before it is written.
+          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG"
+          node source/tool/updater-manifest.mjs write --config source/app/src-tauri/tauri.conf.json \
+            --version "$VERSION" --base-url "$base" --changelog source/CHANGELOG.md --dir dist
+          node source/tool/updater-manifest.mjs verify --config source/app/src-tauri/tauri.conf.json \
+            --version "$VERSION" --base-url "$base" --dir dist
+          [ "$(ls dist | wc -l)" -eq 16 ] || { echo "::error::Unexpected files in the release."; exit 1; }
 
       - name: Notes (said once, when the draft is created)
         env:
@@ -457,6 +549,7 @@ jobs:
           - Windows x64: \`Astro-Sync_windows_x64-setup.exe\` ($windows).
           - Linux x64 (Ubuntu 22.04 or newer): \`Astro-Sync_linux_x64.deb\` and \`Astro-Sync_linux_x64.AppImage\` (not signed).
           - The command line: \`astro-sync-cli_macos_arm64.tar.gz\`, \`astro-sync-cli_macos_x64.tar.gz\`, \`astro-sync-cli_windows_x64.zip\`, \`astro-sync-cli_linux_x64.tar.gz\`.
+          - The update inside the application: \`latest.json\`, the \`.app.tar.gz\` of macOS and the \`.sig\` signatures (nothing to download by hand).
 
           \`SHA256SUMS.txt\` lists the checksums of every file. See CHANGELOG.md.
           EOF

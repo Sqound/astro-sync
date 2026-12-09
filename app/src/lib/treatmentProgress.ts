@@ -20,6 +20,7 @@
 import type { Translate } from "../i18n/locale.ts";
 import type { ProgressionEvent, StackEvent, WorkProgress } from "./bridge";
 import { formatDuration } from "./duration.ts";
+import { dateFormat } from "./written.ts";
 
 /** The treatments that run here, as the sending's items name them. */
 export type TreatmentKey =
@@ -256,7 +257,7 @@ export function nightUnitLabel(
   const date = new Date(`${eveningDate}T12:00:00Z`);
   const day = Number.isNaN(date.getTime())
     ? eveningDate
-    : new Intl.DateTimeFormat(locale, {
+    : dateFormat(locale, {
         day: "numeric",
         month: "short",
         timeZone: "UTC",

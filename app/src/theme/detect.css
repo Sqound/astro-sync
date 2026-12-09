@@ -280,3 +280,151 @@
   margin-block: 0;
   white-space: nowrap;
 }
+
+/* « Détection automatique »: the smart telescope found (a Seestar, a DWARF
+   plugged in, a Vespera over its Wi-Fi), each as a card. */
+.as-device {
+  display: flex;
+  align-items: center;
+  gap: var(--as-space-md);
+  padding: var(--as-space-lg);
+  border: 1px solid var(--as-color-border);
+  border-radius: var(--as-radius-md);
+  background: var(--as-color-page-background);
+}
+.as-device__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.as-device__name {
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+.as-device__path {
+  color: var(--as-color-muted-text);
+  font-size: 0.8125rem;
+}
+.as-device-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--as-space-md);
+}
+.as-detect-search {
+  padding: var(--as-space-lg) 0;
+}
+.as-detect-last {
+  display: flex;
+  align-items: center;
+  gap: var(--as-space-sm);
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+/* « Facultatif »: always shown, never folded. */
+.as-detect-optional {
+  display: flex;
+  flex-direction: column;
+  gap: var(--as-space-md);
+  border-top: 1px solid var(--as-color-border);
+  padding-top: var(--as-space-md);
+}
+.as-detect-optional__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.as-detect-optional p {
+  margin: 0;
+}
+
+/* What a target's images are: « Master FITS de l'appareil », « Image
+   finale », « FITS bruts (N poses) ». */
+.as-kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.as-kind__chip {
+  display: inline-block;
+  border: 1px solid var(--as-color-tertiary-border);
+  border-radius: var(--as-radius-sm);
+  padding: 0.0625rem 0.4375rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--as-color-primary-text);
+}
+.as-kind-legend {
+  margin: 0;
+  line-height: 1.9;
+}
+
+/* Raw frames and a master: stack them, or send the master. */
+.as-stack-ask {
+  display: flex;
+  align-items: center;
+  gap: var(--as-space-md);
+  flex-wrap: wrap;
+}
+.as-stack-ask--all {
+  padding: var(--as-space-sm) 0 var(--as-space-md);
+}
+.as-stack-ask__text {
+  margin: 0;
+}
+.as-stack-ask .as-button {
+  min-height: 2.25rem;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 0.875rem;
+}
+
+.as-vespera-c2 {
+  min-width: 0;
+}
+.as-vespera-name {
+  word-break: break-all;
+}
+
+/* « Envoyer vos nuits »: the two ways, side by side. */
+.as-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--as-space-lg);
+  align-items: stretch;
+}
+.as-entry__choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--as-space-md);
+  box-sizing: border-box;
+  background-color: var(--as-color-panel);
+  border: 1px solid var(--as-color-border);
+  border-radius: var(--as-radius-md);
+  padding: var(--as-space-lg);
+}
+.as-entry__head {
+  display: flex;
+  align-items: center;
+  gap: var(--as-space-md);
+}
+.as-entry__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.as-entry__choice p {
+  margin: 0;
+}
+.as-entry__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--as-space-sm);
+}
+.as-entry__foot {
+  display: flex;
+  justify-content: flex-end;
+}

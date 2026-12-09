@@ -503,6 +503,7 @@ pub fn detect_sessions(args: &DetectSessionsArgs) -> Outcome {
         subfolders: !args.no_subfolders,
         scope: scope_of(args)?,
         filter: args.filter.clone(),
+        ..DetectRequest::default()
     };
     let catalogue = catalogue_of(args)?;
     if catalogue.is_empty() {

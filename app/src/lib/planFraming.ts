@@ -102,7 +102,7 @@ export interface FramingView {
 }
 
 function whole(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale).format(value);
+  return new Intl.NumberFormat(locale, { useGrouping: false }).format(value);
 }
 
 /** A share (0 to 1) as it is written: whole percent, at least 1 for what is

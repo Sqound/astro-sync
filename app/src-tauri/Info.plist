@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- macOS asks the person before Astro Sync reaches a device on the local
+	     network (a Vespera's FTP server on its own Wi-Fi): without this text
+	     the system refuses the connection silently. Merged into the bundle's
+	     Info.plist by Tauri. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Astro Sync reads the images of your smart telescope on its Wi-Fi network.</string>
+</dict>
+</plist>

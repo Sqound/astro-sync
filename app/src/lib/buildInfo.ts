@@ -8,6 +8,7 @@
 
 import type { TranslateParams } from "../i18n/locale.ts";
 import type { BuildInfo } from "./bridge";
+import { dateFormat } from "./written.ts";
 
 type Translate = (key: string, params?: TranslateParams) => string;
 
@@ -25,7 +26,7 @@ export function shownSha(info: BuildInfo): string | null {
 export function buildDateText(info: BuildInfo, locale: string): string | null {
   const instant = Date.parse(info.buildDate);
   if (Number.isNaN(instant)) return null;
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "short",
     year: "numeric",

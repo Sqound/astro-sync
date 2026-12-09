@@ -141,6 +141,7 @@ fn request(tree: &Tree, fits: &[&str], calibration: &[&str], logs: &[&str]) -> D
         subfolders: true,
         scope: None,
         filter: None,
+        ..DetectRequest::default()
     }
 }
 
@@ -889,6 +890,85 @@ fn equipment_is_matched_by_name_and_focal_length() {
     assert_eq!(item.camera.as_ref().unwrap().equipment_id, "cam");
     assert_eq!(item.mount.as_ref().unwrap().equipment_id, "mount");
     assert_eq!(item.telescope.as_ref().unwrap().by, "focal-length");
+}
+
+fn smart_scope(id: &str, name: &str, focal: f64) -> KnownEquipment {
+    KnownEquipment {
+        id: id.into(),
+        name: name.into(),
+        kind: "telescope".into(),
+        focal_length_mm: Some(focal),
+        ..KnownEquipment::default()
+    }
+}
+
+fn vespera_two_frames(tree: &Tree) {
+    let start = unix("2026-12-08T12:00:00Z");
+    for i in 0..3 {
+        tree.frame(
+            &format!("fits/2026-12-08_observation_Almach/01-images-initial/img-{i:04}.fits"),
+            &[
+                (
+                    "DATE-OBS".to_string(),
+                    date_obs(start + f64::from(i) * 10.0),
+                ),
+                ("EXPOSURE".to_string(), "10.".to_string()),
+                ("INSTRUME".to_string(), quoted("vespera2-d83addf3001a")),
+                ("FOCAL".to_string(), "250".to_string()),
+            ],
+        );
+    }
+}
+
+#[test]
+fn a_smart_telescope_named_by_its_headers_is_never_another_by_the_focal_length() {
+    let tree = Tree::new("detect-vespera-equipment");
+    vespera_two_frames(&tree);
+    let wanted = request(&tree, &["fits"], &[], &[]);
+    let mut user = advanced();
+    // The Seestar S50 comes first, at the same focal length (250 mm).
+    user.equipment = vec![
+        smart_scope("seestar-s50", "Seestar S50", 250.0),
+        smart_scope("vespera", "Vespera", 200.0),
+        smart_scope("vespera-pro", "Vespera Pro", 250.0),
+        smart_scope("vespera-ii", "Vespera II", 250.0),
+    ];
+    let proposal = detect(&wanted, &user);
+    let telescope = proposal.equipment[0].telescope.as_ref().unwrap();
+    assert_eq!(telescope.equipment_id, "vespera-ii");
+    assert_eq!(telescope.by, "name", "its own model, recognised");
+
+    // Without the Vespera II: another Vespera close by the focal length, to
+    // confirm; never the Seestar.
+    user.equipment.retain(|e| e.id != "vespera-ii");
+    let proposal = detect(&wanted, &user);
+    let telescope = proposal.equipment[0].telescope.as_ref().unwrap();
+    assert_eq!(telescope.equipment_id, "vespera-pro");
+    assert_eq!(telescope.by, "focal-length");
+
+    // No Vespera at all: not matched, no false suggestion.
+    user.equipment.retain(|e| !e.id.starts_with("vespera"));
+    let proposal = detect(&wanted, &user);
+    assert!(proposal.equipment[0].telescope.is_none());
+}
+
+#[test]
+fn the_models_of_smart_telescopes_are_read_from_headers_and_names() {
+    use super::propose::smart_model;
+    let model = |text: &str| smart_model(text).map(|m| (m.family, m.variant));
+    let pair = |family: &'static str, variant: &str| Some((family, variant.to_string()));
+    assert_eq!(model("vespera2-d83addf3001a"), pair("vespera", "2"));
+    assert_eq!(model("Vespera II"), pair("vespera", "2"));
+    assert_eq!(model("Vespera"), pair("vespera", ""));
+    assert_eq!(model("vespera-4f2a"), pair("vespera", ""));
+    assert_eq!(model("Vespera Pro 2"), pair("vespera", "pro2"));
+    assert_eq!(model("Seestar S50 Pro"), pair("seestar", "s50pro"));
+    assert_eq!(model("S50 Pro_4a1b"), pair("seestar", "s50pro"));
+    assert_eq!(model("DWARF mini"), pair("dwarf", "mini"));
+    assert_eq!(model("DWARF 3"), pair("dwarf", "3"));
+    assert_eq!(model("ZWO ASI533MC Pro"), None);
+    assert_eq!(model("Askar 50P"), None);
+    assert_eq!(model("S500 reflector"), None);
 }
 
 #[test]
@@ -2517,6 +2597,19 @@ fn darks_that_do_not_fit_and_a_flat_less_filter_are_warnings() {
 }
 
 #[test]
+fn darks_of_unknown_exposure_name_no_exposure() {
+    let note = CalibrationNote::NoDark {
+        exposure_seconds: 15.0,
+        count: 22,
+        found_seconds: Vec::new(),
+    };
+    assert_eq!(
+        note.sentence(),
+        "No dark of 15 s for these frames (22 darks not attached)."
+    );
+}
+
+#[test]
 fn no_dark_and_no_flat_at_all_are_information() {
     let tree = Tree::new("notes-information");
     v_night(&tree, &[], &[]);
@@ -3288,4 +3381,176 @@ fn the_name_the_seestar_spells_in_ascii_is_read_back_from_its_folder() {
     assert_eq!(restored_object(written.clone(), other), written);
     let plain = Path::new("/media/seestar/MyWorks/IC 443/Stacked_x.fit");
     assert_eq!(restored_object("IC 443".into(), plain), "IC 443");
+}
+
+/* ------------------- Typed calibration folders, source choice ------------------- */
+
+#[test]
+fn a_folder_given_as_darks_flats_or_bias_says_the_type_of_its_frames() {
+    let tree = Tree::new("detect-typed-calibration");
+    let night = unix("2026-08-14T21:30:00Z");
+    for i in 0..3 {
+        tree.frame(
+            &format!("fits/{i}.fit"),
+            &light(Some("IC 1318"), night + f64::from(i) * 190.0, 180.0, None),
+        );
+    }
+    // Three folders the person named one by one. The darks were taken in
+    // the ASIAIR's « Light » mode: their header says Light. The flats and
+    // the bias say nothing.
+    for i in 0..2 {
+        let at = unix("2026-08-15T07:00:00Z") + f64::from(i) * 10.0;
+        tree.frame(
+            &format!("my-darks/{i}.fit"),
+            &calibration("Light", at, 180.0, -10.0),
+        );
+        let mut flat = calibration("Flat", at, 1.6, -10.0);
+        flat.retain(|(k, _)| k != "IMAGETYP");
+        tree.frame(&format!("my-flats/{i}.fit"), &flat);
+        let mut bias = calibration("Bias", at, 0.001, -10.0);
+        bias.retain(|(k, _)| k != "IMAGETYP");
+        tree.frame(&format!("my-bias/{i}.fit"), &bias);
+    }
+    let request = DetectRequest {
+        darks: vec![tree.path("my-darks")],
+        flats: vec![tree.path("my-flats")],
+        bias: vec![tree.path("my-bias")],
+        ..request(&tree, &["fits"], &[], &[])
+    };
+    let proposal = detect(&request, &advanced());
+    let mut kinds: Vec<FrameType> = proposal
+        .calibration_sets
+        .iter()
+        .filter_map(|s| s.kind)
+        .collect();
+    kinds.sort_by_key(|k| format!("{k:?}"));
+    assert_eq!(
+        kinds,
+        vec![FrameType::Bias, FrameType::Dark, FrameType::Flat],
+        "{:?}",
+        proposal.calibration_sets
+    );
+    assert_eq!(proposal.reading.lights, 3, "no dark is read as a light");
+    let attached = &proposal.sessions[0].calibration;
+    assert!(attached.iter().any(|a| a.kind == FrameType::Dark));
+}
+
+#[test]
+fn the_request_of_one_calibration_folder_still_reads() {
+    // The window of 1.3.1 sends one mixed folder; the typed ones are absent.
+    let json = r#"{"fits":["a"],"calibration":["b"],"logs":[]}"#;
+    let request: DetectRequest = serde_json::from_str(json).unwrap();
+    assert_eq!(request.calibration, vec![PathBuf::from("b")]);
+    assert!(request.darks.is_empty() && request.flats.is_empty());
+    assert!(request.dark_flats.is_empty() && request.bias.is_empty());
+    assert!(request.subfolders);
+    let roots = request.calibration_roots();
+    assert_eq!(roots, vec![(&PathBuf::from("b"), None)]);
+    let typed = DetectRequest {
+        dark_flats: vec![PathBuf::from("df")],
+        ..DetectRequest::default()
+    };
+    assert_eq!(
+        typed.calibration_roots(),
+        vec![(&PathBuf::from("df"), Some(FrameType::DarkFlat))]
+    );
+}
+
+/// Three poses of NGC 7000 and the Seestar's own stack of them.
+fn raw_and_master(tree: &Tree) -> Proposal {
+    let start = unix("2026-08-17T21:00:00Z");
+    for i in 0..3 {
+        tree.frame(
+            &format!("src/lights/l{i}.fit"),
+            &light(Some("NGC 7000"), start + f64::from(i) * 400.0, 300.0, None),
+        );
+    }
+    tree.frame(
+        "src/stacked/Stacked_3_NGC 7000.fit",
+        &device_stack(start + 800.0, 3),
+    );
+    detect(&request(tree, &["src"], &[], &[]), &advanced())
+}
+
+fn with_choice(mut proposal: Proposal, choice: Option<SourceChoice>) -> Proposal {
+    for session in &mut proposal.sessions {
+        for target in &mut session.targets {
+            target.source_choice = choice;
+        }
+    }
+    proposal
+}
+
+fn destinations(proposal: &Proposal, destination: &Path) -> Vec<String> {
+    plan_organise(proposal, destination, OrganiseMode::Copy, &[])
+        .unwrap()
+        .actions
+        .iter()
+        .map(|a| a.destination.replace('\\', "/"))
+        .collect()
+}
+
+#[test]
+fn the_device_poses_are_said_and_the_review_asks_for_raw_and_master() {
+    let tree = Tree::new("detect-source-ask");
+    let proposal = raw_and_master(&tree);
+    let target = &proposal.sessions[0].targets[0];
+    assert_eq!(target.files.len(), 3);
+    assert_eq!(target.device_poses, 3);
+    assert!(target.asks_source());
+    assert_eq!(target.source_choice, None);
+}
+
+#[test]
+fn stacking_the_raw_frames_tidies_the_poses_and_leaves_the_master() {
+    let tree = Tree::new("detect-source-stack");
+    let proposal = with_choice(raw_and_master(&tree), Some(SourceChoice::Stack));
+    let target = &proposal.sessions[0].targets[0];
+    assert!(target.organised_device_images().is_empty());
+    assert_eq!(target.organised_files().len(), 3);
+    assert!(target.device_masters_used().is_empty());
+    let out = destinations(&proposal, &tree.path("work"));
+    assert_eq!(out.len(), 3, "{out:?}");
+    assert!(out.iter().all(|d| d.contains("/input/lights/")), "{out:?}");
+}
+
+#[test]
+fn sending_the_master_tidies_the_device_image_only_and_the_treatment_takes_it() {
+    let tree = Tree::new("detect-source-device");
+    let proposal = with_choice(raw_and_master(&tree), Some(SourceChoice::Device));
+    let target = &proposal.sessions[0].targets[0];
+    assert!(target.organised_files().is_empty());
+    assert_eq!(
+        target.device_masters_used(),
+        vec!["Stacked_3_NGC 7000.fit".to_string()]
+    );
+    let out = destinations(&proposal, &tree.path("work"));
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].contains("/input/device/"), "{out:?}");
+}
+
+#[test]
+fn without_a_choice_both_are_tidied_as_before() {
+    let tree = Tree::new("detect-source-none");
+    let proposal = raw_and_master(&tree);
+    let out = destinations(&proposal, &tree.path("work"));
+    assert_eq!(out.len(), 4, "{out:?}");
+    // A master alone (no raw frame) is always the image of its target.
+    let mut alone = proposal.sessions[0].targets[0].clone();
+    alone.files.clear();
+    alone.source_choice = Some(SourceChoice::Stack);
+    assert!(!alone.asks_source());
+    assert_eq!(alone.organised_device_images().len(), 1);
+    assert_eq!(alone.device_masters_used().len(), 1);
+}
+
+#[test]
+fn a_final_image_is_never_taken_as_a_master() {
+    let target = DetectedTarget {
+        device_images: vec!["obs/01-images-initial/img-0120.tiff".to_string()],
+        source_choice: Some(SourceChoice::Device),
+        ..DetectedTarget::default()
+    };
+    assert!(target.device_masters_used().is_empty());
+    assert_eq!(target.organised_device_images().len(), 1);
 }

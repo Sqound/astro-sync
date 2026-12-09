@@ -24,6 +24,7 @@ import {
   preTickedImages,
   previousOf,
   reviewReadOnly,
+  startBlock,
   type ImportAction,
   type ImportState,
   type Made,
@@ -685,12 +686,10 @@ test("« Import en cours » is in the menu only while an import has read somethi
       step: 1,
       job: "scan",
       written: false,
-      confirmAbandon: false,
     },
   );
-  // Until step 4 creates, nothing is written; « Abandonner » asks first.
+  // Until step 4 creates, nothing is written.
   assert.equal(importPresence(play(planned)).written, false);
-  assert.equal(importPresence(play(planned)).confirmAbandon, true);
   assert.equal(importPresence(play(createdOnStep4)).written, true);
   const waiting = importPresence(play(read));
   assert.equal(waiting.waiting, true);
@@ -1038,4 +1037,19 @@ test("the detection says what it is doing: the space's data first, then the file
   );
   assert.match(provider, /onDetectPhase\(/);
   assert.match(provider, /type: "scanPhase", phase/);
+});
+
+test("without a space the detection says so by its button, before the folder", () => {
+  assert.equal(startBlock({ ready: true, unpaired: true }), "unpaired");
+  assert.equal(startBlock({ ready: false, unpaired: true }), "unpaired");
+  assert.equal(startBlock({ ready: false }), "needImages");
+  assert.equal(startBlock({ ready: true, unpaired: false }), null);
+  assert.deepEqual(footRule(NO_IMPORT, { ready: true, unpaired: true }).primary, {
+    kind: "startScan",
+    enabled: false,
+  });
+  assert.deepEqual(footRule(NO_IMPORT, { ready: true }).primary, {
+    kind: "startScan",
+    enabled: true,
+  });
 });

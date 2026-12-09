@@ -5,6 +5,7 @@
 // engine gives the lines (one id each, `checked`, `locked`, `ask`,
 // `reason`); the window only keeps the person's answers on top of them.
 
+import { withSourceChoices, type StackChoices } from "./stackChoice.ts";
 import type {
   BulkCreateRequest,
   DetectedSession,
@@ -18,7 +19,7 @@ import type {
 } from "./bridge";
 import type { Translate } from "../i18n/locale.ts";
 import { nightDay } from "./nights.ts";
-import { conjunction, pluralText } from "./written.ts";
+import { conjunction, pluralText, dateFormat } from "./written.ts";
 
 /** The person's answer for one place of the proposal: one of « Mes lieux »,
  * or a place to create (its name; the coordinates are the poses'). */
@@ -37,6 +38,9 @@ export interface ReviewState {
   /** The band answered for each night whose poses name no filter, by session
    * id; none: not answered, the night waits. */
   filters: Record<string, NightBand>;
+  /** Raw frames and a device image: what makes each target's image, by
+   * `stackKey`; absent: its raw frames are stacked. */
+  stacks?: StackChoices;
 }
 
 /** What the person says of a night whose poses carry no `FILTER`. */
@@ -473,7 +477,10 @@ export function buildRequest(
     }
   }
   return {
-    proposal: withCreatedPlaces(withAnsweredFilters(proposal, state), places),
+    proposal: withCreatedPlaces(
+      withAnsweredFilters(withSourceChoices(proposal, state.stacks), state),
+      places,
+    ),
     ticked: tickedIds(proposal, state),
     places,
     answers,
@@ -633,6 +640,7 @@ export function formatHours(seconds: number): string {
  * way (the unit stays in the sentence's key). */
 export function formatKm(km: number, locale: string): string {
   return new Intl.NumberFormat(locale, {
+    useGrouping: false,
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   }).format(km);
@@ -645,6 +653,7 @@ export function formatCoordinates(
   locale: string,
 ): string {
   const number = new Intl.NumberFormat(locale, {
+    useGrouping: false,
     minimumFractionDigits: 4,
     maximumFractionDigits: 4,
   });
@@ -681,7 +690,7 @@ export function eveningLabel(date: string, locale: string): string {
 
 /** `7 août`: a date inside a sentence. */
 export function dayMonth(date: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "long",
     timeZone: "UTC",
@@ -717,7 +726,7 @@ export function datesText(dates: string[], locale: string): string {
   }[] = [];
   for (const date of [...dates].sort()) {
     const month = date.slice(0, 7);
-    const day = new Intl.DateTimeFormat(locale, {
+    const day = dateFormat(locale, {
       day: "numeric",
       timeZone: "UTC",
     }).format(new Date(`${date}T12:00:00Z`));
@@ -751,6 +760,103 @@ export function exposures(target: DetectedTarget): number[] {
         .filter((value): value is number => value !== null),
     ),
   ];
+}
+
+/** The names a file gives its equipment (TELESCOP, INSTRUME), each once:
+ * a DWARF that writes « DWARF mini » in both is « DWARF mini », never
+ * « DWARF mini · DWARF mini » (case and spaces aside). */
+export function equipmentNames(
+  ...names: (string | null | undefined)[]
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const name of names) {
+    const text = name?.trim();
+    if (!text) continue;
+    const key = text.replace(/\s+/g, " ").toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(text);
+  }
+  return out;
+}
+
+const SMART_FAMILIES: [string, string][] = [
+  ["vespera", "Vespera"],
+  ["stellina", "Stellina"],
+  ["hyperia", "Hyperia"],
+  ["seestar", "Seestar"],
+  ["dwarf", "DWARF"],
+  ["evscope", "eVscope"],
+];
+
+const SMART_WORDS: [string, string][] = [
+  ["pro", "Pro"],
+  ["mini", "mini"],
+  ["plus", "Plus"],
+  ["max", "Max"],
+  ["iii", "3"],
+  ["ii", "2"],
+  ["iv", "4"],
+];
+
+/** The words of a model in a run of letters and digits (« pro2 », « s50 »,
+ * « ii »), or `null` when it is something else (a serial number). The same
+ * reading as the core's (`session_detection::propose::variant_word`). */
+function smartVariantWords(run: string): string[] | null {
+  const out: string[] = [];
+  let rest = run;
+  while (rest) {
+    const word = SMART_WORDS.find(([key]) => rest.startsWith(key));
+    if (word) {
+      out.push(word[1]);
+      rest = rest.slice(word[0].length);
+      continue;
+    }
+    const lead = rest.startsWith("s") ? 1 : 0;
+    const digits = /^\d*/.exec(rest.slice(lead))?.[0].length ?? 0;
+    if (digits === 0 || digits > 2 || (lead === 1 && digits !== 2)) return null;
+    out.push(rest.slice(0, lead + digits).toUpperCase());
+    rest = rest.slice(lead + digits);
+  }
+  return out;
+}
+
+const ROMAN = ["", "", "II", "III", "IV"];
+
+/** The readable name of the smart telescope a header names (« vespera2-d83a… »
+ * → « Vespera II », « S50 Pro_… » → « Seestar S50 Pro », « DWARF mini »), or
+ * `null` when the text names none: the raw name stays beside it. */
+export function smartModelLabel(text: string | null | undefined): string | null {
+  const lower = text?.trim().toLowerCase();
+  if (!lower) return null;
+  let family: string | null = null;
+  let rest = "";
+  for (const [key, shown] of SMART_FAMILIES) {
+    const at = lower.indexOf(key);
+    if (at >= 0) {
+      family = shown;
+      rest = lower.slice(at + key.length);
+      break;
+    }
+  }
+  if (!family) {
+    if (!/^s(50|30)(?![a-z0-9])/.test(lower)) return null;
+    family = "Seestar";
+    rest = lower;
+  }
+  const words: string[] = [];
+  for (const match of rest.matchAll(/[ _]*([a-z0-9]*)/g)) {
+    const run = match[1];
+    const read = run ? smartVariantWords(run) : null;
+    if (!read) break;
+    words.push(...read);
+    if (match.index + match[0].length >= rest.length) break;
+  }
+  const shown = words.map((word) =>
+    family === "Vespera" && /^[234]$/.test(word) ? ROMAN[Number(word)] : word,
+  );
+  return [family, ...shown].join(" ");
 }
 
 /** A list in the language's way (`A, B et C`). */

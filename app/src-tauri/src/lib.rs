@@ -6,6 +6,7 @@ mod build_info_tests;
 mod commands;
 mod commands_adjust;
 mod commands_detect;
+mod commands_devices;
 mod commands_incidents;
 mod commands_master;
 mod commands_multi_night;
@@ -32,6 +33,7 @@ mod sky_tests;
 #[cfg(test)]
 mod space_tests;
 mod state;
+mod updater;
 #[cfg(test)]
 mod wake_tests;
 
@@ -42,10 +44,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(UploadControl::default())
         .manage(ServiceWait::default())
         .manage(LocalWorkControl::default())
         .manage(commands_sky::SkyAfterUpload)
+        .manage(commands_devices::VesperaLink::default())
         .setup(|app| {
             // A resolution the last run left going is over.
             commands_sky::end_interrupted(app.handle());
@@ -89,6 +93,9 @@ pub fn run() {
             // the last run left half done is finished.
             let handle = app.handle().clone();
             std::thread::spawn(move || commands_detect::reconcile_provisional(&handle));
+            // The announcement of a new version: what the last run found, then
+            // a check a few seconds later and at most once a day.
+            updater::install(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -211,6 +218,13 @@ pub fn run() {
             commands_multi_night::night_plan_detach,
             commands_multi_night::night_plan_create,
             commands_detect::sessions_user_data,
+            commands_devices::smart_devices_find,
+            commands_devices::vespera_find,
+            commands_devices::vespera_connect,
+            commands_devices::vespera_check,
+            commands_devices::vespera_list,
+            commands_devices::vespera_copy,
+            commands_devices::vespera_restore,
             commands_detect::sessions_detect,
             commands_detect::sessions_refresh_rights,
             commands_detect::sessions_organise_plan,
@@ -242,6 +256,11 @@ pub fn run() {
             commands_adjust::image_adjust_saved_import,
             commands_share::share_copy_choose,
             commands_share::share_copy_write,
+            updater::update_view,
+            updater::update_check,
+            updater::update_auto_set,
+            updater::update_later,
+            updater::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

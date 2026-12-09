@@ -12,6 +12,21 @@ const PATHS = {
     </>
   ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  /** A device plugged in over USB (a Seestar, a DWARF). */
+  usb: (
+    <>
+      <path d="M12 3v14M12 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 11l4-3v-2M12 14l-4-3v-1" />
+      <rect x="14.5" y="3.5" width="3" height="3" />
+      <circle cx="8" cy="9" r="1.2" />
+    </>
+  ),
+  /** A device read over its Wi-Fi (a Vespera). */
+  wifi: (
+    <>
+      <path d="M3 9a14 14 0 0 1 18 0M6 12.5a9.5 9.5 0 0 1 12 0M9 16a5 5 0 0 1 6 0" />
+      <circle cx="12" cy="19" r="0.8" />
+    </>
+  ),
   folder: <path d="M3 6h6l2 2h10v11H3z" />,
   upload: <path d="M12 20V9M7 13l5-5 5 5M5 4h14" />,
   chart: <path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3" />,

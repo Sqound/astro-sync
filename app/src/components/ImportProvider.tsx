@@ -6,6 +6,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 
@@ -51,6 +52,7 @@ import {
   buildRequest as buildDetectRequest,
   isCancelled,
   lastFoldersOf,
+  lastImagesFolder,
   windowFromLast,
   type DetectWindowState,
   isScanPhase,
@@ -111,6 +113,7 @@ import {
 import { isAnalysisSendingHeld } from "../lib/capabilities";
 import { followSentFiles, runTarget } from "../lib/uploads";
 import { useUploads } from "./UploadsProvider";
+import { makeDeviceActions, type DeviceActions } from "./deviceActions";
 
 export interface ImportApi {
   state: ImportState;
@@ -125,8 +128,13 @@ export interface ImportApi {
    * undone. */
   abandon: () => void;
   setChoices: (choices: DetectWindowState) => void;
-  /** « Lancer la détection ». */
-  startScan: () => void;
+  /** « Lancer la détection » (with `choices`: these folders, the Vespera's
+   * copies just made). */
+  startScan: (choices?: DetectWindowState) => void;
+  /** The smart telescopes of step 1. */
+  device: DeviceActions;
+  /** « Dernier dossier utilisé »: the folder of images read last time. */
+  lastImages: string | null;
   /** « Arrêter la détection »: nothing is written, back to the folders. */
   stopScan: () => void;
   changeReview: (update: (review: ReviewState) => ReviewState) => void;
@@ -245,12 +253,14 @@ export function ImportProvider({ children }: { children: ReactNode }) {
    * generation changed drops its result. */
   const generation = useRef(0);
   const last = useRef<LastFolders | undefined>(undefined);
+  const [lastImages, setLastImages] = useState<string | null>(null);
 
   // The folders open on the last ones chosen.
   useEffect(() => {
     void localSettingsGet()
       .then((settings) => {
         last.current = settings.lastFolders;
+        setLastImages(lastImagesFolder(settings.lastFolders));
         dispatch({
           type: "choicesRead",
           choices: windowFromLast(settings.lastFolders),
@@ -322,14 +332,21 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "close" });
   }, []);
 
-  const startScan = useCallback(() => {
+  const startScan = useCallback((given?: DetectWindowState) => {
     const held = stateRef.current;
     if (held.scan) return;
     const mine = ++generation.current;
-    const choices = held.choices;
+    const choices = given ?? held.choices;
     dispatch({ type: "scanStart" });
-    const kept = lastFoldersOf(choices, last.current);
+    // A device's folder, or a Vespera's copies, are not kept as « your »
+    // last folder.
+    const kept = lastFoldersOf(
+      choices,
+      last.current,
+      held.device.picked !== null || choices.copies.length > 0,
+    );
     last.current = kept;
+    setLastImages(lastImagesFolder(kept));
     void localSettingsSetLastFolders(kept).catch(() => undefined);
     void (async () => {
       const off: Array<() => void> = [];
@@ -559,6 +576,12 @@ export function ImportProvider({ children }: { children: ReactNode }) {
                   eveningDate: night.eveningDate,
                   longitude: night.longitude,
                   pipelines: choice,
+                  // « Envoyer le master, sans empiler », or a master alone:
+                  // the device's image is the image of its family.
+                  device:
+                    (target.deviceFiles ?? []).length > 0
+                      ? target.deviceFiles!.map((file) => ({ file }))
+                      : null,
                 });
                 for (const notice of stacked.outcome?.engineNotices ?? []) {
                   notify({
@@ -908,6 +931,21 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const device = useMemo(
+    () =>
+      makeDeviceActions({
+        state: () => stateRef.current,
+        change: (change) => dispatch({ type: "device", change }),
+        setChoices: (choices) => dispatch({ type: "choices", choices }),
+        startScan: (choices) => startScan(choices),
+        words: () => ({
+          t: words.current.t,
+          error: (caught) => formatError(words.current.t, caught),
+        }),
+      }),
+    [startScan],
+  );
+
   const api = useMemo<ImportApi>(
     () => ({
       state,
@@ -917,6 +955,8 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       abandon,
       setChoices: (choices) => dispatch({ type: "choices", choices }),
       startScan,
+      device,
+      lastImages,
       stopScan,
       changeReview: (update) => dispatch({ type: "review", update }),
       create,
@@ -945,6 +985,8 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       close,
       abandon,
       startScan,
+      device,
+      lastImages,
       stopScan,
       create,
       runTreatments,

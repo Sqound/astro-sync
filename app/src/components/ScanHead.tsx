@@ -43,8 +43,8 @@ export function ScanHead({
         {phase === "sessions" && total > 0 && (
           <span className={helpTextClassName}>
             {t("detect.scan.count", {
-              read: read.toLocaleString(locale),
-              total: total.toLocaleString(locale),
+              read: read.toLocaleString(locale, { useGrouping: false }),
+              total: total.toLocaleString(locale, { useGrouping: false }),
             })}
           </span>
         )}
@@ -58,7 +58,7 @@ export function ScanHead({
           <Waiting size="inline" label={t("detect.scan.walk")} />
           <span className={helpTextClassName}>
             {pluralText(t, locale, "detect.scan.walkFound", walked, {
-              count: walked.toLocaleString(locale),
+              count: walked.toLocaleString(locale, { useGrouping: false }),
             })}
           </span>
         </div>
@@ -79,8 +79,8 @@ export function ScanHead({
         <span>{t("detect.scan.headers")}</span>
         <span className={helpTextClassName}>
           {t("detect.scan.count", {
-            read: read.toLocaleString(locale),
-            total: total.toLocaleString(locale),
+            read: read.toLocaleString(locale, { useGrouping: false }),
+            total: total.toLocaleString(locale, { useGrouping: false }),
           })}
         </span>
       </div>

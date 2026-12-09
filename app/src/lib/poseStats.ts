@@ -7,7 +7,7 @@
 // core's (`pose_stats`): the window only files what it reports.
 
 import type { Translate } from "../i18n/locale.ts";
-import { formatMinutes, pluralText } from "./written.ts";
+import { formatExposure, formatMinutes, pluralText } from "./written.ts";
 
 /* ----------------------------------- The core's shapes ------------------- */
 
@@ -297,9 +297,7 @@ export function exposureText(
   seconds: number | null,
 ): string {
   if (seconds === null) return "—";
-  const value = new Intl.NumberFormat(locale, {
-    maximumFractionDigits: 1,
-  }).format(seconds);
+  const value = formatExposure(seconds, locale);
   return t("common.secondsShort", { count: value });
 }
 

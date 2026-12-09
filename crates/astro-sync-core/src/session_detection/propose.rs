@@ -117,9 +117,6 @@ fn match_equipment(item: &mut EquipmentProposal, user: &UserData) {
         item.mount = of_kind("mount")
             .find(|e| names_item(telescop, e))
             .map(|e| found(e, "name"));
-        item.telescope = of_kind("telescope")
-            .find(|e| names_item(telescop, e))
-            .map(|e| found(e, "name"));
     }
     // The filters the frames name, among the filters of "My equipment".
     item.filter_matches.clear();
@@ -133,16 +130,141 @@ fn match_equipment(item: &mut EquipmentProposal, user: &UserData) {
             item.filter_matches.push(found(filter, "name"));
         }
     }
+    let close = |e: &KnownEquipment, focal: f64| {
+        e.focal_length_mm
+            .is_some_and(|f| (f - focal).abs() <= 0.03 * focal)
+    };
+    // A smart telescope named by TELESCOP or INSTRUME (« vespera2-… »,
+    // « Seestar S50 », « DWARF mini »): its own model by name, else one of its
+    // family close by the focal length, to confirm. The focal length alone
+    // never names another device (a Vespera II at 250 mm is not a Seestar S50).
+    let named = [item.telescop.as_deref(), item.instrume.as_deref()]
+        .into_iter()
+        .flatten()
+        .find_map(smart_model);
+    if let Some(model) = named {
+        item.telescope = of_kind("telescope")
+            .find(|e| model_of(e).as_ref() == Some(&model))
+            .map(|e| found(e, "name"));
+        if item.telescope.is_none()
+            && let Some(focal) = item.focal_length_mm
+        {
+            item.telescope = of_kind("telescope")
+                .filter(|e| model_of(e).is_some_and(|m| m.family == model.family))
+                .find(|e| close(e, focal))
+                .map(|e| found(e, "focal-length"));
+        }
+        return;
+    }
+    if let Some(telescop) = &item.telescop {
+        item.telescope = of_kind("telescope")
+            .find(|e| names_item(telescop, e))
+            .map(|e| found(e, "name"));
+    }
     if item.telescope.is_none()
         && let Some(focal) = item.focal_length_mm
     {
         item.telescope = of_kind("telescope")
-            .find(|e| {
-                e.focal_length_mm
-                    .is_some_and(|f| (f - focal).abs() <= 0.03 * focal)
-            })
+            .find(|e| close(e, focal))
             .map(|e| found(e, "focal-length"));
     }
+}
+
+/// A smart telescope as a header or an equipment names it: its family and
+/// its model within it (`vespera` `2` for « vespera2-d83a… » and « Vespera
+/// II », `seestar` `s50pro` for « S50 Pro_… » and « Seestar S50 Pro »).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct SmartModel {
+    pub family: &'static str,
+    pub variant: String,
+}
+
+/// The families of smart telescopes, by the word that names them.
+const SMART_FAMILIES: [&str; 6] = [
+    "vespera", "stellina", "hyperia", "seestar", "dwarf", "evscope",
+];
+
+/// The smart telescope `text` names, if any.
+pub(super) fn smart_model(text: &str) -> Option<SmartModel> {
+    let lower = text.to_lowercase();
+    for family in SMART_FAMILIES {
+        if let Some(at) = lower.find(family) {
+            return Some(SmartModel {
+                family,
+                variant: variant_of(&lower[at + family.len()..]),
+            });
+        }
+    }
+    // The Seestar's own headers may name the model only (« S50 Pro_… »).
+    let start = lower.trim_start();
+    let bytes = start.as_bytes();
+    let seestar = bytes.len() >= 3
+        && bytes[0] == b's'
+        && (start.starts_with("s50") || start.starts_with("s30"))
+        && !bytes.get(3).is_some_and(u8::is_ascii_alphanumeric);
+    seestar.then(|| SmartModel {
+        family: "seestar",
+        variant: variant_of(start),
+    })
+}
+
+fn model_of(item: &KnownEquipment) -> Option<SmartModel> {
+    smart_model(&item.name).or_else(|| item.model.as_deref().and_then(smart_model))
+}
+
+/// The words of a model after the family's name, up to the first that is not
+/// one (a serial number, a dash): « 2 », « II » (2), « Pro 2 », « S50 Pro »,
+/// « mini ».
+fn variant_of(rest: &str) -> String {
+    let mut variant = String::new();
+    let mut chars = rest.chars().peekable();
+    loop {
+        while chars.next_if(|c| *c == ' ' || *c == '_').is_some() {}
+        let mut run = String::new();
+        while let Some(c) = chars.next_if(char::is_ascii_alphanumeric) {
+            run.push(c);
+        }
+        match variant_word(&run) {
+            Some(word) if !run.is_empty() => variant.push_str(&word),
+            _ => break,
+        }
+    }
+    variant
+}
+
+/// `run` read as words of a model (« pro2 », « s50 », « ii »), or `None`.
+fn variant_word(run: &str) -> Option<String> {
+    const WORDS: [(&str, &str); 7] = [
+        ("pro", "pro"),
+        ("mini", "mini"),
+        ("plus", "plus"),
+        ("max", "max"),
+        ("iii", "3"),
+        ("ii", "2"),
+        ("iv", "4"),
+    ];
+    let mut rest = run;
+    let mut out = String::new();
+    while !rest.is_empty() {
+        if let Some((word, said)) = WORDS.iter().find(|(word, _)| rest.starts_with(word)) {
+            out.push_str(said);
+            rest = &rest[word.len()..];
+            continue;
+        }
+        let digits = rest
+            .strip_prefix('s')
+            .unwrap_or(rest)
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        let lead = usize::from(rest.starts_with('s'));
+        if digits == 0 || digits > 2 || (lead == 1 && digits != 2) {
+            return None;
+        }
+        out.push_str(&rest[..lead + digits]);
+        rest = &rest[lead + digits..];
+    }
+    Some(out)
 }
 
 fn holds_target(slot_id: Option<&str>, slot_name: Option<&str>, target: &DetectedTarget) -> bool {

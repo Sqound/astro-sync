@@ -508,3 +508,9 @@
   gap: var(--as-space-sm);
   margin-bottom: var(--as-space-md);
 }
+
+/* The raw name of a smart telescope in the files, small beside its model. */
+.as-review__raw {
+  font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+}
