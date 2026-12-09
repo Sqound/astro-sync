@@ -312,8 +312,20 @@ pub fn plan_organise_named(
                 crate::working_folder::TargetPart::Device,
                 layout,
             );
+            // An export already stretched (the TIFF of a Vespera) is the
+            // target's final image: `input/processed/`, never a master.
+            let processed = crate::working_folder::target_part_dir_in(
+                &target_dir,
+                crate::working_folder::TargetPart::Processed,
+                layout,
+            );
             for file in &target.device_images {
-                wanted.push((file.clone(), device.join(file_name(file))));
+                let dir = if crate::detection::is_final_image_path(Path::new(file)) {
+                    &processed
+                } else {
+                    &device
+                };
+                wanted.push((file.clone(), dir.join(file_name(file))));
             }
         }
         for attached in &session.calibration {

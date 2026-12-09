@@ -1986,7 +1986,9 @@ fn the_image_a_known_device_stacked_goes_to_its_target_and_is_no_longer_set_asid
     );
     let proposal = detect(&request(&tree, &["src"], &[], &[]), &advanced());
 
-    assert_eq!(proposal.sessions.len(), 1);
+    // The stack of a night with no pose here makes that night (the Seestar
+    // keeps only its stack unless asked).
+    assert_eq!(proposal.sessions.len(), 2);
     let target = &proposal.sessions[0].targets[0];
     assert_eq!(target.frames, 3);
     assert_eq!(
@@ -2000,12 +2002,119 @@ fn the_image_a_known_device_stacked_goes_to_its_target_and_is_no_longer_set_asid
     // Not a pose: nothing of it is counted, nothing is in `files`.
     assert_eq!(proposal.reading.lights, 3);
     assert!(target.files.iter().all(|f| !f.contains("Stacked")));
-    // Set aside: the Live stack, and the image no night here takes.
-    let mut aside = proposal.set_aside.stacks.clone();
-    aside.sort();
-    assert_eq!(aside.len(), 2, "{aside:?}");
+    // Set aside: the Live stack only.
+    let aside = proposal.set_aside.stacks.clone();
+    assert_eq!(aside.len(), 1, "{aside:?}");
     assert!(aside[0].ends_with("Stacked_40_NGC 7000.fit"));
-    assert!(aside[1].ends_with("Stacked_9_NGC 7000.fit"));
+    let alone = &proposal.sessions[1].targets[0];
+    assert_eq!(alone.frames, 9);
+    assert!(alone.files.is_empty());
+    assert!(alone.device_images[0].ends_with("Stacked_9_NGC 7000.fit"));
+}
+
+#[test]
+fn a_seestar_folder_holding_only_its_stacks_gives_its_nights_and_targets() {
+    // `MyWorks/<target>/` as the Seestar writes it by default: no
+    // sub-frame, the stacked image only.
+    let tree = Tree::new("detect-myworks-stacks-only");
+    let end = unix("2026-08-17T21:30:00Z");
+    tree.frame(
+        "MyWorks/NGC 7000/Stacked_6_NGC 7000_300.0s_IRCUT_20260818-063000.fit",
+        &device_stack(end, 6),
+    );
+    tree.write(
+        "MyWorks/NGC 7000/Stacked_6_NGC 7000_300.0s_IRCUT_20260818-063000.jpg",
+        b"jpg",
+    );
+    let proposal = detect(&request(&tree, &["MyWorks"], &[], &[]), &advanced());
+
+    assert_eq!(proposal.sessions.len(), 1, "{:?}", proposal.set_aside);
+    let session = &proposal.sessions[0];
+    assert_eq!(session.evening_date, "2026-08-17");
+    let target = &session.targets[0];
+    assert_eq!(target.objects, vec!["NGC 7000".to_string()]);
+    assert_eq!(target.frames, 6);
+    assert!((target.exposure_seconds - 1800.0).abs() < 1e-6);
+    assert!(target.files.is_empty());
+    assert_eq!(target.device_images.len(), 1);
+    // It ends when the stack was written and starts its exposure earlier.
+    assert_eq!(target.end, date_obs_iso(end));
+    assert_eq!(target.start, date_obs_iso(end - 1800.0));
+    assert!(proposal.set_aside.stacks.is_empty());
+}
+
+fn date_obs_iso(t: f64) -> String {
+    crate::time_util::format_iso8601_utc_millis(t)
+}
+
+const VAONIS_SIDECAR: &str = r#"{
+  "exportType": "TIFF",
+  "stackingCount": 120,
+  "inAppJson": {
+    "dataInfo": { "stackCount": 120, "crop": { "sizeX": 3337, "sizeY": 1719 } },
+    "cigarJson": { "in": { "inputs": { "object": { "type": "ODC", "name": "M65" } } } },
+    "exif": {
+      "make": "VAONIS",
+      "model": "vespera2-test",
+      "exp_sec": 1200,
+      "lens_focal": 250,
+      "date": "2026/05/14 14:25:10"
+    }
+  }
+}"#;
+
+#[test]
+fn the_export_of_a_vespera_alone_gives_its_night_and_is_its_final_image() {
+    let tree = Tree::new("detect-vespera-export");
+    let folder = "captures/2026-05-14_13-07-00_observation_M65/01-images-initial";
+    tree.write(&format!("{folder}/img-0120.tiff"), b"tiff");
+    tree.write(
+        &format!("{folder}/img-0120-tiff.json"),
+        VAONIS_SIDECAR.as_bytes(),
+    );
+    // A picture without its JSON file stays nobody's.
+    tree.write("captures/other.tiff", b"tiff");
+    let proposal = detect(&request(&tree, &["captures"], &[], &[]), &advanced());
+
+    assert_eq!(proposal.sessions.len(), 1);
+    let target = &proposal.sessions[0].targets[0];
+    assert_eq!(target.objects, vec!["M65".to_string()]);
+    assert_eq!(target.frames, 120);
+    assert!((target.exposure_seconds - 1200.0).abs() < 1e-6);
+    assert_eq!(target.end, "2026-05-14T14:25:10.000Z");
+    assert!(target.files.is_empty());
+    assert!(target.device_images[0].ends_with("img-0120.tiff"));
+}
+
+#[test]
+fn the_poses_and_the_export_of_one_vespera_observation_are_one_target() {
+    let tree = Tree::new("detect-vespera-both");
+    let folder = "captures/2026-05-14_13-07-00_observation_M65/01-images-initial";
+    let start = unix("2026-05-14T13:09:56Z");
+    for i in 0..3 {
+        // What the Vespera writes: no IMAGETYP, no OBJECT.
+        let cards: Vec<(String, String)> = vec![
+            (
+                "DATE-OBS".to_string(),
+                date_obs(start + f64::from(i) * 10.0),
+            ),
+            ("EXPOSURE".to_string(), "10.".to_string()),
+            ("INSTRUME".to_string(), quoted("vespera2-test")),
+        ];
+        tree.frame(&format!("{folder}/img-{i:04}.fits"), &cards);
+    }
+    tree.write(&format!("{folder}/img-0120.tiff"), b"tiff");
+    tree.write(
+        &format!("{folder}/img-0120-tiff.json"),
+        VAONIS_SIDECAR.as_bytes(),
+    );
+    let proposal = detect(&request(&tree, &["captures"], &[], &[]), &advanced());
+
+    assert_eq!(proposal.sessions.len(), 1);
+    let targets = &proposal.sessions[0].targets;
+    assert_eq!(targets.len(), 1, "{targets:?}");
+    assert_eq!(targets[0].files.len(), 3);
+    assert!(targets[0].device_images[0].ends_with("img-0120.tiff"));
 }
 
 #[test]
@@ -3142,4 +3251,41 @@ fn a_folder_of_logs_of_its_own_is_walked_through_sub_folders_and_links() {
     flat.subfolders = false;
     let reading = read_locations(&flat, &DetectOptions::default()).unwrap();
     assert!(reading.logs.is_empty());
+}
+
+#[test]
+fn the_name_the_seestar_spells_in_ascii_is_read_back_from_its_folder() {
+    use super::read::restored_object;
+    let poses = Path::new("/media/seestar/MyWorks/IC 443 — Nébuleuse de la Méduse_sub/Light_x.fit");
+    let stack = Path::new("/media/seestar/MyWorks/IC 443 — Nébuleuse de la Méduse/Stacked_x.fit");
+    let written = "IC 443     N  buleuse de la M  duse".to_string();
+    assert_eq!(
+        restored_object(written.clone(), poses),
+        "IC 443 — Nébuleuse de la Méduse"
+    );
+    assert_eq!(
+        restored_object(written.clone(), stack),
+        "IC 443 — Nébuleuse de la Méduse"
+    );
+    // The same name decomposed on the disk (« e » then its accent).
+    let decomposed = Path::new(
+        "/media/seestar/MyWorks/IC 443 \u{2014} Ne\u{301}buleuse de la Me\u{301}duse_sub/Light_x.fit",
+    );
+    assert_eq!(
+        restored_object(written.clone(), decomposed),
+        "IC 443 \u{2014} Ne\u{301}buleuse de la Me\u{301}duse"
+    );
+    // The DWARF's folder carries the name between its prefix and `_EXP_`.
+    let dwarf = Path::new(
+        "/media/dwarf/Astronomy/DWARF_RAW_TELE_Galaxie d\u{2019}Androm\u{e8}de_EXP_15_GAIN_60_2026-11-10-23-51-24-680/x.fits",
+    );
+    assert_eq!(
+        restored_object("Galaxie d   Androm  de".into(), dwarf),
+        "Galaxie d\u{2019}Androm\u{e8}de"
+    );
+    // Another folder, or an ASCII name, is left as written.
+    let other = Path::new("/media/seestar/MyWorks/M 31 — Andromède/Stacked_x.fit");
+    assert_eq!(restored_object(written.clone(), other), written);
+    let plain = Path::new("/media/seestar/MyWorks/IC 443/Stacked_x.fit");
+    assert_eq!(restored_object("IC 443".into(), plain), "IC 443");
 }

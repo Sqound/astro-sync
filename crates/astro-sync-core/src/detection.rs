@@ -50,6 +50,14 @@ pub const NIGHT_WINDOW_SECONDS: f64 = 24.0 * 3600.0;
 /// The extensions of a final image the portal accepts.
 pub const FINAL_IMAGE_EXTENSIONS: [&str; 5] = ["tif", "tiff", "jpg", "jpeg", "png"];
 
+/// Whether `path` has the extension of a final image (case ignored).
+#[must_use]
+pub fn is_final_image_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| FINAL_IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 #[derive(Debug, Error)]
 pub enum DetectionError {
     #[error(transparent)]

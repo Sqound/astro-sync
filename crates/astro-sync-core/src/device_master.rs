@@ -42,6 +42,13 @@ use crate::analysis::fits::{AcquisitionFamily, FitsHeader};
 #[serde(rename_all = "kebab-case")]
 pub enum DeviceKind {
     Seestar,
+    /// The Vespera (Vaonis): its export is a TIFF already stretched, with a
+    /// JSON file beside it ([`vaonis_export`]); it is the final image of its
+    /// target (`input/processed/`), never a master.
+    Vespera,
+    /// The DWARF (DWARFLAB): `stacked-<n>_….fits`, a 16-bit colour cube
+    /// whose `EXPTIME` is the whole exposure of its `STACKCNT` poses.
+    Dwarf,
 }
 
 /// What the header of a device image says.
@@ -72,6 +79,18 @@ pub struct DeviceImageInfo {
 #[must_use]
 pub fn is_stacked_name(file_name: &str) -> bool {
     file_name.to_lowercase().starts_with("stacked")
+}
+
+/// The device a stacked image comes from: the Seestar names itself in
+/// `CREATOR`, the DWARF in `ORIGIN` (DWARFLAB) and `TELESCOP`.
+fn device_of_header(header: &FitsHeader) -> Option<(DeviceKind, String)> {
+    if let Some(found) = text(header, "CREATOR").and_then(|c| device_of(&c)) {
+        return Some(found);
+    }
+    let origin = text(header, "ORIGIN").unwrap_or_default().to_lowercase();
+    let telescope = text(header, "TELESCOP")?;
+    (origin == "dwarflab" || telescope.to_lowercase().starts_with("dwarf"))
+        .then_some((DeviceKind::Dwarf, telescope))
 }
 
 fn device_of(creator: &str) -> Option<(DeviceKind, String)> {
@@ -117,7 +136,7 @@ pub fn recognise(header: &FitsHeader, file_name: &str) -> Option<DeviceImageInfo
     if !is_stacked_name(file_name) {
         return None;
     }
-    let (kind, device) = device_of(&text(header, "CREATOR")?)?;
+    let (kind, device) = device_of_header(header)?;
     let poses = header.get_f64("STACKCNT").filter(|n| *n >= 2.0)? as u64;
     // The colour cube a Seestar writes: 16 bits, three channels, unsigned
     // (BZERO 32768). Nothing else is linear data of this device.
@@ -130,7 +149,13 @@ pub fn recognise(header: &FitsHeader, file_name: &str) -> Option<DeviceImageInfo
     if !linear_cube {
         return None;
     }
-    let exposure_seconds = crate::analysis::fits::exposure_seconds(header);
+    let written = crate::analysis::fits::exposure_seconds(header);
+    // The DWARF writes the whole exposure in EXPTIME: one pose is its share.
+    let (exposure_seconds, total_seconds) = if kind == DeviceKind::Dwarf {
+        (written.map(|total| total / poses as f64), written)
+    } else {
+        (written, header.get_f64("TOTALEXP"))
+    };
     let filter = text(header, "FILTER");
     let gain = header.get_f64("GAIN");
     let binning = match (header.get_i64("XBINNING"), header.get_i64("YBINNING")) {
@@ -143,7 +168,7 @@ pub fn recognise(header: &FitsHeader, file_name: &str) -> Option<DeviceImageInfo
         device,
         poses,
         exposure_seconds,
-        total_seconds: header.get_f64("TOTALEXP"),
+        total_seconds,
         family: label_of(
             filter.as_deref(),
             exposure_seconds,
@@ -328,3 +353,104 @@ pub fn is_plain_file_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests;
+
+/* ------------------------------ Vaonis exports ----------------------------- */
+
+/// What the JSON file a Vespera writes beside its export says
+/// (`img-0317.tiff` and `img-0317-tiff.json`): the export of the night, with
+/// its target, its poses and its date. The place it may hold is never read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VaonisExport {
+    /// The image's information, as for a stack of the Seestar.
+    pub info: DeviceImageInfo,
+    /// The target's name (`inAppJson.cigarJson.in.inputs.object.name`).
+    pub object: Option<String>,
+    /// When the export was made, UTC (`inAppJson.exif.date`): the end of the
+    /// observation.
+    pub date_utc: Option<String>,
+    /// The device's model (`inAppJson.exif.model`), for « My equipment ».
+    pub model: Option<String>,
+    pub focal_length_mm: Option<f64>,
+}
+
+/// The JSON file beside an export of a Vespera: `<name>-<extension>.json`.
+#[must_use]
+pub fn vaonis_sidecar(image: &std::path::Path) -> Option<std::path::PathBuf> {
+    let stem = image.file_stem()?.to_str()?;
+    let extension = image.extension()?.to_str()?;
+    let sidecar = image.with_file_name(format!("{stem}-{}.json", extension.to_lowercase()));
+    sidecar.is_file().then_some(sidecar)
+}
+
+/// The export of a Vespera, from the JSON file beside it; `None` when the
+/// file is not one (its `exif.make` is not VAONIS) or cannot be read.
+#[must_use]
+pub fn vaonis_export(image: &std::path::Path) -> Option<VaonisExport> {
+    let sidecar = vaonis_sidecar(image)?;
+    let bytes = std::fs::read(&sidecar).ok()?;
+    if bytes.len() > 1 << 20 {
+        return None;
+    }
+    let json: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let app = json.get("inAppJson")?;
+    let exif = app.get("exif")?;
+    let make = exif.get("make")?.as_str()?;
+    if !make.eq_ignore_ascii_case("vaonis") {
+        return None;
+    }
+    let poses = json
+        .get("stackingCount")
+        .or_else(|| app.pointer("/dataInfo/stackCount"))
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    let total_seconds = exif.get("exp_sec").and_then(serde_json::Value::as_f64);
+    let exposure_seconds = total_seconds
+        .filter(|_| poses > 0)
+        .map(|total| total / poses as f64);
+    let model = exif
+        .get("model")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_string);
+    let object = app
+        .pointer("/cigarJson/in/inputs/object/name")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|o| !o.is_empty())
+        .map(str::to_string);
+    // `2026/05/14 14:25:10`, written in UTC by the device.
+    let date_utc = exif
+        .get("date")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|d| {
+            let (day, time) = d.trim().split_once(' ')?;
+            let day = day.replace('/', "-");
+            (day.len() == 10 && time.len() == 8).then(|| format!("{day}T{time}Z"))
+        });
+    let crop = app.get("dataInfo").and_then(|d| d.get("crop"));
+    let side = |key: &str| {
+        crop.and_then(|c| c.get(key))
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0) as u32
+    };
+    Some(VaonisExport {
+        info: DeviceImageInfo {
+            kind: DeviceKind::Vespera,
+            device: "Vespera".to_string(),
+            poses,
+            exposure_seconds,
+            total_seconds,
+            filter: None,
+            gain: None,
+            width: side("sizeX"),
+            height: side("sizeY"),
+            solved: false,
+            family: label_of(None, exposure_seconds, None, None),
+        },
+        object,
+        date_utc,
+        model,
+        focal_length_mm: exif.get("lens_focal").and_then(serde_json::Value::as_f64),
+    })
+}

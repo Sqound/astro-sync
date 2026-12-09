@@ -1393,13 +1393,13 @@ export interface TargetDetection {
 }
 
 /** `device_master::DeviceImage`: a stacked image of a known device (the
- * Seestar's `Stacked_*.fit`). */
+ * Seestar's `Stacked_*.fit`, the DWARF's `stacked-*.fits`, the Vespera's TIFF). */
 export interface DeviceImage {
   /** Relative to the night's folder. */
   relativePath: string;
   fileName: string;
   bytes: number;
-  kind: "seestar";
+  kind: "seestar" | "vespera" | "dwarf";
   /** « Seestar S50 Pro ». */
   device: string;
   /** The poses it stacked (`STACKCNT`). */

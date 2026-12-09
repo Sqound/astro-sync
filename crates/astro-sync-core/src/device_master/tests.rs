@@ -234,3 +234,33 @@ fn a_file_name_that_cannot_leave_the_folder_is_refused() {
         assert!(!is_plain_file_name(bad), "{bad:?}");
     }
 }
+
+#[test]
+fn a_dwarf_stack_is_recognised_and_its_exptime_is_the_whole_exposure() {
+    let cards = [
+        ("SIMPLE", "T"),
+        ("BITPIX", "16"),
+        ("NAXIS", "3"),
+        ("NAXIS1", "1920"),
+        ("NAXIS2", "1080"),
+        ("NAXIS3", "3"),
+        ("BZERO", "32768"),
+        ("EXPTIME", "1200."),
+        ("GAIN", "60"),
+        ("STACKCNT", "80"),
+        ("FILTER", "'Astro   '"),
+        ("TELESCOP", "'DWARF mini'"),
+        ("ORIGIN", "'DWARFLAB'"),
+    ];
+    let name = "stacked-16_M33_15s60_Astro_20261208-184540784.fits";
+    let info = recognise(&header(&cards), name).unwrap();
+    assert_eq!(info.kind, DeviceKind::Dwarf);
+    assert_eq!(info.device, "DWARF mini");
+    assert_eq!(info.poses, 80);
+    assert_eq!(info.exposure_seconds, Some(15.0));
+    assert_eq!(info.total_seconds, Some(1200.0));
+    // One frame is not a stack: it stays with the poses.
+    let mut single = cards.to_vec();
+    single[9] = ("STACKCNT", "1");
+    assert!(recognise(&header(&single), name).is_none());
+}

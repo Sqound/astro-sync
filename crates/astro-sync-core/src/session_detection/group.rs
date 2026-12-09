@@ -2,6 +2,7 @@
 //! multi-night groups, the calibration and the logs attached.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 
 use crate::analysis::asiair::{AsiairOptions, parse_asiair_autorun_log};
 use crate::analysis::log_offset::{LogClock, LogMatch, format_offset, match_log};
@@ -312,6 +313,68 @@ struct Light<'a> {
     frame: &'a FrameRecord,
     start: f64,
     end: f64,
+    /// The image a known device stacked, standing for the poses it did not
+    /// keep (a Seestar saves only its `Stacked_*.fit` unless asked): its
+    /// night and its target are made from it, it is never a pose
+    /// ([`DetectedTarget::device_images`], not `files`).
+    device: bool,
+}
+
+impl Light<'_> {
+    /// The poses this line stands for: one, or the poses a device stacked.
+    fn poses(&self) -> usize {
+        if self.device {
+            self.frame.device.as_ref().map_or(1, |d| d.poses as usize)
+        } else {
+            1
+        }
+    }
+
+    /// The exposure this line holds, seconds.
+    fn total_seconds(&self) -> f64 {
+        let each = self.frame.exposure_seconds.unwrap_or(0.0);
+        if self.device {
+            self.frame
+                .device
+                .as_ref()
+                .and_then(|d| d.total_seconds)
+                .unwrap_or(each * self.poses() as f64)
+        } else {
+            each
+        }
+    }
+}
+
+/// A device image as the line of its night: it ends when it was written
+/// (`DATE-OBS` of a Seestar stack is its last pose) and starts the exposure
+/// it holds earlier.
+fn device_stand_in(frame: &FrameRecord) -> Option<Light<'_>> {
+    let end = frame.date_obs?;
+    let mut light = Light {
+        frame,
+        start: end,
+        end,
+        device: true,
+    };
+    light.start = end - light.total_seconds();
+    Some(light)
+}
+
+/// Two files in the same folder: a device writes its poses and its stack of
+/// one observation together (the Vespera's `01-images-initial/`).
+fn same_folder(a: &Path, b: &Path) -> bool {
+    a.parent().is_some_and(|parent| Some(parent) == b.parent())
+}
+
+/// Two `OBJECT` values that name the same thing (« M 45 » = « m45 »).
+fn same_object(a: &str, b: &str) -> bool {
+    let fold = |s: &str| -> String {
+        s.chars()
+            .filter(|c| !c.is_whitespace())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    fold(a) == fold(b)
 }
 
 fn round_to(value: f64, step: f64) -> i64 {
@@ -350,8 +413,8 @@ fn acquisition_rows(lights: &[Light<'_>]) -> Vec<AcquisitionRow> {
             frames: 0,
             total_seconds: 0.0,
         });
-        row.frames += 1;
-        row.total_seconds += f.exposure_seconds.unwrap_or(0.0);
+        row.frames += light.poses();
+        row.total_seconds += light.total_seconds();
     }
     rows.into_values().collect()
 }
@@ -615,10 +678,34 @@ pub(super) fn group(
                 frame,
                 start,
                 end: start + frame.exposure_seconds.unwrap_or(0.0),
+                device: false,
             }),
             (Some(FrameType::Light), None) => set_aside.without_date.push(frame.display()),
             (Some(_), _) => calibration.push(frame),
             (None, _) => set_aside.calibration_unattached.push(frame.display()),
+        }
+    }
+
+    // A device image whose night holds no pose of its target (the Seestar
+    // keeps only its stack unless asked): the night and the target are made
+    // from it, like from poses, and it stays the device's image.
+    let default_site = clock_place(None, user).map(|(site, _)| site);
+    for frame in &device_frames {
+        let Some(light) = device_stand_in(frame) else {
+            continue;
+        };
+        let evening = evening_of(light.end, frame.site.or(default_site), &user.places);
+        let key = resolve(frame, catalogue).key;
+        let with_poses = lights.iter().any(|l| {
+            evening_of(l.start, l.frame.site.or(default_site), &user.places) == evening
+                && (same_folder(&l.frame.path, &frame.path)
+                    || match (l.frame.object.as_deref(), frame.object.as_deref()) {
+                        (Some(a), Some(b)) => same_object(a, b),
+                        _ => resolve(l.frame, catalogue).key == key,
+                    })
+        });
+        if !with_poses {
+            lights.push(light);
         }
     }
 
@@ -639,7 +726,6 @@ pub(super) fn group(
     }
 
     // Nights, then places within a night.
-    let default_site = clock_place(None, user).map(|(site, _)| site);
     let mut evenings: BTreeMap<String, Vec<Light<'_>>> = BTreeMap::new();
     for light in &lights {
         let site = light.frame.site.or(default_site);
@@ -769,18 +855,19 @@ pub(super) fn group(
         let session_index = proposal.sessions.len();
         let mut targets = Vec::new();
         let mut band_guesses = Vec::new();
-        for (key, (resolved, mut lights)) in by_target {
-            lights.sort_by(|a, b| a.start.total_cmp(&b.start));
+        for (key, (resolved, mut all)) in by_target {
+            all.sort_by(|a, b| a.start.total_cmp(&b.start));
+            // The poses, and the device images standing for poses not kept.
+            let (stood_in, lights): (Vec<Light<'_>>, Vec<Light<'_>>) =
+                all.iter().partition(|l| l.device);
             band_guesses.extend(lights.iter().filter_map(|l| l.frame.band_guess.clone()));
-            for light in &lights {
+            for light in &all {
                 light_targets.push((session_index, key.clone(), *light));
             }
-            let filters = target_filters(request, &lights);
-            let objects: BTreeSet<String> = lights
-                .iter()
-                .filter_map(|l| l.frame.object.clone())
-                .collect();
-            let instruments: Vec<String> = lights
+            let filters = target_filters(request, &all);
+            let objects: BTreeSet<String> =
+                all.iter().filter_map(|l| l.frame.object.clone()).collect();
+            let instruments: Vec<String> = all
                 .iter()
                 .map(|l| {
                     let id = &frame_equipment[&std::ptr::from_ref(l.frame)];
@@ -798,24 +885,21 @@ pub(super) fn group(
                 name: resolved.name.clone(),
                 source: resolved.source.clone(),
                 objects: objects.into_iter().collect(),
-                start: iso(lights[0].start),
-                end: iso(lights.iter().map(|l| l.end).fold(f64::MIN, f64::max)),
-                frames: lights.len(),
-                exposure_seconds: lights
-                    .iter()
-                    .map(|l| l.frame.exposure_seconds.unwrap_or(0.0))
-                    .sum(),
+                start: iso(all[0].start),
+                end: iso(all.iter().map(|l| l.end).fold(f64::MIN, f64::max)),
+                frames: all.iter().map(Light::poses).sum(),
+                exposure_seconds: all.iter().map(Light::total_seconds).sum(),
                 filter_hint: filters
                     .is_empty()
                     .then(|| target_filter_hint(&lights))
                     .flatten(),
                 filters: filters.into_iter().collect(),
-                acquisition: acquisition_rows(&lights),
+                acquisition: acquisition_rows(&all),
                 instrument: most_common(instruments.iter().map(String::as_str)),
                 solve_frame: solve_frames.get(&key).cloned(),
                 solve_failure: solve_failures.get(&key).cloned(),
                 solved_position: solved_positions.get(&key).copied(),
-                device_images: Vec::new(),
+                device_images: stood_in.iter().map(|l| l.frame.display()).collect(),
                 files: lights.iter().map(|l| l.frame.display()).collect(),
                 file_times: lights.iter().map(|l| iso(l.start)).collect(),
                 file_filters: if lights.iter().any(|l| l.frame.filter.is_some()) {
@@ -901,6 +985,15 @@ pub(super) fn group(
 
     // The device images go to the target and the night they say.
     for frame in device_frames {
+        let display = frame.display();
+        let placed = proposal
+            .sessions
+            .iter()
+            .flat_map(|s| s.targets.iter())
+            .any(|t| t.device_images.contains(&display));
+        if placed {
+            continue;
+        }
         let taken = frame.date_obs.is_some_and(|start| {
             let evening = evening_of(start, frame.site.or(default_site), &user.places);
             let key = resolve_cached(frame).key;
@@ -908,7 +1001,15 @@ pub(super) fn group(
                 .sessions
                 .iter_mut()
                 .filter(|session| session.written_evening_date == evening)
-                .find_map(|session| session.targets.iter_mut().find(|target| target.key == key))
+                .find_map(|session| {
+                    session.targets.iter_mut().find(|target| {
+                        target.key == key
+                            || target
+                                .files
+                                .iter()
+                                .any(|file| same_folder(Path::new(file), &frame.path))
+                    })
+                })
                 .map(|target| target.device_images.push(frame.display()))
                 .is_some()
         });
@@ -974,7 +1075,7 @@ pub(super) fn group(
         .collect();
     proposal.reading = ReadingSummary {
         files_read: reading.files_read,
-        lights: lights.len(),
+        lights: lights.iter().filter(|l| !l.device).count(),
         calibration_frames: calibration.len(),
         log_files: reading.logs.len(),
         nights: nights.len(),
