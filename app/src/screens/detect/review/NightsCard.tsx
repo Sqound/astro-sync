@@ -41,9 +41,17 @@ import {
   unreadCounts,
 } from "../../../lib/missingMessages";
 import type { ScreenId } from "../../../lib/menu";
-import { pluralText } from "../../../lib/written";
+import { formatExposure, pluralText } from "../../../lib/written";
 import { badgeClassName, buttonClassName } from "../../../theme";
 import { CalibrationNotes, SolveWhy } from "./MissingParts";
+import { AllStackAsk, StackAsk } from "./StackAsk";
+import {
+  asksSource,
+  doneText,
+  kindChips,
+  stackOf,
+  targetKinds,
+} from "../../../lib/stackChoice";
 import { Lead, Tick, useJoin, type ReviewContext } from "./parts";
 
 /** « Nuits »: one row per night, one tick per row, what will be done in
@@ -109,6 +117,11 @@ export function NightsCard(
           </div>
         </div>
       )}
+      <AllStackAsk
+        proposal={props.proposal}
+        state={props.state}
+        change={props.change}
+      />
       <div className="as-review__nights" role="table">
         <div className="as-review__nights-head" role="row">
           <span role="columnheader" />
@@ -225,11 +238,20 @@ function NightRow({
                 "",
                 pluralText(t, locale, "detect.night.frames", target.frames),
                 t("detect.night.exposure", {
-                  seconds: exposures(target).join(t("detect.comma")),
+                  seconds: exposures(target)
+                    .map((value) => formatExposure(value, locale))
+                    .join(t("detect.comma")),
                 }),
                 formatHours(target.exposureSeconds),
               ])}
             </span>
+            <div className="as-review__sub as-kind">
+              {kindChips(t, target, locale).map((chip) => (
+                <span key={chip} className="as-kind__chip">
+                  {chip}
+                </span>
+              ))}
+            </div>
           </div>
         ))}
         {calibration.length > 0 && (
@@ -254,7 +276,12 @@ function NightRow({
         )}
       </div>
       <div className="as-review__c3" role="cell">
-        <WhatWillBeDone session={session} status={status} />
+        <WhatWillBeDone
+          session={session}
+          status={status}
+          stacks={state.stacks}
+          fromDevice={proposalHasDevice(proposal)}
+        />
       </div>
       <div className="as-review__below">
         <CalibrationNotes
@@ -278,6 +305,17 @@ function NightRow({
             />
           );
         })}
+        {session.targets.filter(asksSource).map((target) => (
+          <StackAsk
+            key={`stack-${target.key}`}
+            session={session}
+            target={target}
+            several={session.targets.length > 1}
+            disabled={!status.on}
+            state={state}
+            change={change}
+          />
+        ))}
         {session.filterAsk && (
           <FilterCase session={session} state={state} change={change} />
         )}
@@ -324,12 +362,24 @@ function calibrationText(
 }
 
 /** The last column: what will be done, in plain words. */
+/** The detection read a device's images (a master, a final image): the
+ * review says, for each target, what its image is made of. */
+export function proposalHasDevice(proposal: ReviewContext["proposal"]) {
+  return proposal.sessions.some((session) =>
+    session.targets.some((target) => (target.deviceImages ?? []).length > 0),
+  );
+}
+
 function WhatWillBeDone({
   session,
   status,
+  stacks,
+  fromDevice,
 }: {
   session: DetectedSession;
   status: NightStatus;
+  stacks: ReviewContext["state"]["stacks"];
+  fromDevice: boolean;
 }) {
   const { t, locale } = useI18n();
   const existing = session.existing;
@@ -342,6 +392,25 @@ function WhatWillBeDone({
     return (
       <span className="as-review__muted">
         {t("detect.night.filterMissing")}
+      </span>
+    );
+  }
+  if (existing.kind === "create" && fromDevice && status.shiftHours === 0) {
+    const text = (target: DetectedTarget) => {
+      const kinds = targetKinds(target);
+      return !kinds.master && !kinds.final
+        ? t("detect.done.noMaster", { count: kinds.raw })
+        : doneText(t, target, stackOf(stacks, session, target));
+    };
+    if (session.targets.length === 1)
+      return <span>{text(session.targets[0])}</span>;
+    return (
+      <span>
+        {session.targets.map((target) => (
+          <span key={target.key} className="as-review__block">
+            <Lead lead={target.designation} body={text(target)} />
+          </span>
+        ))}
       </span>
     );
   }
@@ -816,7 +885,9 @@ function CalibrationDetail({
           "",
           String(item.frames),
           item.exposureSeconds !== null
-            ? t("detect.night.exposure", { seconds: item.exposureSeconds })
+            ? t("detect.night.exposure", {
+                seconds: formatExposure(item.exposureSeconds, locale),
+              })
             : "",
           item.temperatureC !== null
             ? t("detect.night.temperature", {

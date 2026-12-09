@@ -92,7 +92,7 @@ export interface FrameView {
 }
 
 function whole(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale).format(value);
+  return new Intl.NumberFormat(locale, { useGrouping: false }).format(value);
 }
 
 function notchName(t: Translate, rank: number, count: number): string {

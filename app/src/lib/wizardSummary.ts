@@ -39,6 +39,7 @@ import {
   formatSpaceSize,
   pluralText,
   shortDigest,
+  dateFormat,
 } from "./written.ts";
 import {
   isFullResolutionTwin,
@@ -112,7 +113,7 @@ export function imageQualityText(
   source: "stacking" | "master" | "device" = "stacking",
 ): string {
   const decimals = (value: number, digits: number) =>
-    new Intl.NumberFormat(locale, {
+    new Intl.NumberFormat(locale, { useGrouping: false,
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     }).format(value);
@@ -122,7 +123,7 @@ export function imageQualityText(
       : `${decimals(quality.fwhmPixels, 1)}\u00a0px`;
   const key = (short: boolean) =>
     `wizard.summary.imageQuality${{ stacking: "", master: "Master", device: "Device" }[source]}${short ? "Short" : ""}`;
-  const count = new Intl.NumberFormat(locale).format(quality.starCount);
+  const count = new Intl.NumberFormat(locale, { useGrouping: false }).format(quality.starCount);
   return quality.eccentricity !== null
     ? t(key(false), {
         fwhm,
@@ -1391,7 +1392,7 @@ export function resumeNotice(
   );
   if (captures.length === 0 && !online?.analysis.present) return null;
   const date = (instant: string) =>
-    new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(
+    dateFormat(locale, { day: "numeric", month: "short" }).format(
       new Date(instant),
     );
   const onlineParts = captures.map(({ target, image }) =>

@@ -74,11 +74,8 @@ test("the import is a page: no window, no scrim, no second thread, no « Choisir
     source("screens/detect/ImportTreatments.tsx"),
     /imp\.stopTreatments/,
   );
-  // « Retour aux sessions » at the head.
-  assert.match(
-    source("screens/detect/ImportScreen.tsx"),
-    /t\("import\.back"\)/,
-  );
+  // « Retour à l'envoi » at the head: back to « Envoyer vos nuits ».
+  assert.match(source("screens/detect/ImportScreen.tsx"), /t\("entry\.back"\)/);
 });
 
 test("the import and its jobs live above the screens, as the uploads do", () => {

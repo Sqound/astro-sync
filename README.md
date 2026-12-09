@@ -44,6 +44,10 @@ The command-line tool (`astro-sync`) comes as `astro-sync-cli_macos_arm64.tar.gz
 
 Every file is built by the release workflow of this repository (`.github/workflows/release.yml`), on GitHub's runners, from the tagged commit.
 
+### Updates
+
+Astro Sync checks for a new version a few seconds after it starts, then at most once a day: it reads the `latest.json` of the latest release on GitHub, a plain request without any identifier. When a newer version is out, a card offers "Update and restart". The file is downloaded, checked against the signature key built into the application, and Astro Sync restarts once no upload or stacking is running. Settings › General shows the version, "Check for an update" and the switch that turns the automatic check off. On Linux, only the `.AppImage` updates itself: an installation from the `.deb` is told of the new version and given the page of the release.
+
 ### Siril and Python (for stacking)
 
 Stacking needs [Siril](https://siril.org) 1.4 or later and a Python 3.12 or 3.13 environment. Astro Sync bundles neither. In the application, Settings › "Dependencies" creates the Python environment itself (pinned, hash-checked packages, about 300 MB, on your computer only), detects Siril and offers its download page. On Linux, the Siril of the distribution can be older than 1.4: take it from siril.org. GraXpert, StarNet2 and ASTAP are optional, and the same page downloads GraXpert and ASTAP when you ask, each download checked by its SHA-256. Nothing is installed without your asking. Versions and licences: [`stacking/DEPENDENCIES.md`](stacking/DEPENDENCIES.md).

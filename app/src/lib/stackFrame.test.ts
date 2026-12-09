@@ -106,7 +106,7 @@ test("after the alignment, a field that turned: Automatic is the whole field, it
   assert.equal(view.automatic, true);
   assert.equal(
     plain(view.size ?? ""),
-    "2 160 × 3 840 px · 100 % de l’image entière",
+    "2160 × 3840 px · 100 % de l’image entière",
   );
   assert.equal(plain(view.exposure), "30 % du cadre à 1 min au lieu de 2 h 00");
   assert.deepEqual(
@@ -127,7 +127,7 @@ test("a notch moved by hand says what it loses or gains, and the next treatment 
   assert.equal(between.automatic, false);
   assert.equal(
     plain(between.size ?? ""),
-    "1 840 × 2 688 px · 60 % de l’image entière",
+    "1840 × 2688 px · 60 % de l’image entière",
   );
   assert.equal(
     plain(between.exposure),

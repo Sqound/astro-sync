@@ -26,6 +26,7 @@ import {
   formatMinutes,
   formatSize,
   pluralText,
+  formatExposure,
 } from "./written.ts";
 
 type Translate = (key: string, params?: TranslateParams) => string;
@@ -198,9 +199,7 @@ export function restackCost(poses: number): { minutes: number; bytes: number } {
 
 function seconds(t: Translate, locale: string, value: number): string {
   return t("common.secondsShort", {
-    count: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(
-      value,
-    ),
+    count: formatExposure(value, locale),
   });
 }
 
@@ -278,7 +277,7 @@ function counts(
 ): string {
   const numbers = family.images
     .map((name) => images.find((image) => image.fileName === name)?.poses ?? 0)
-    .map((poses) => new Intl.NumberFormat(locale).format(poses));
+    .map((poses) => new Intl.NumberFormat(locale, { useGrouping: false }).format(poses));
   return t("deviceMaster.counts", { list: conjunction(locale, numbers) });
 }
 
@@ -611,7 +610,7 @@ export function deviceWhy(
     (family) => family.coverage === "split" && family.lights > 0,
   );
   const number = (value: number, digits: number) =>
-    new Intl.NumberFormat(locale, {
+    new Intl.NumberFormat(locale, { useGrouping: false,
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     }).format(value);

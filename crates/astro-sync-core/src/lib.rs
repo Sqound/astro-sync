@@ -132,6 +132,8 @@
 //!   `events/session.jsonl` (see
 //!   `contracts/schemas/session-package/metrics.md`), tied
 //!   together by `analysis::analyze_folder`.
+//! - [`vespera`]: a Vaonis Vespera read over its own Wi-Fi and FTP
+//!   server, read only, and its observations copied to a local folder.
 
 mod nfc_table;
 mod paths;
@@ -196,12 +198,14 @@ pub mod share_copy;
 pub mod siril_progress;
 pub mod sky_after_upload;
 pub mod sky_solution;
+pub mod smart_devices;
 pub mod space;
 pub mod stacking;
 pub mod standing;
 pub mod tools;
 pub mod upload_queue;
 pub mod uploader;
+pub mod vespera;
 pub mod working_folder;
 pub mod xisf;
 

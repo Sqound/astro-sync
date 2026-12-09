@@ -17,7 +17,7 @@ import type {
   PlanOnline,
   SessionSummary,
 } from "./bridge";
-import { pluralText } from "./written.ts";
+import { pluralText, dateFormat } from "./written.ts";
 
 type Translate = (key: string, params?: TranslateParams) => string;
 
@@ -30,7 +30,7 @@ export function nightDay(
 ): string {
   const date = new Date(instant);
   if (Number.isNaN(date.getTime())) return "—";
-  const text = new Intl.DateTimeFormat(locale, {
+  const text = dateFormat(locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -68,7 +68,7 @@ export function nightCell(eveningDate: string, locale: string): string {
 export function nightSentence(eveningDate: string, locale: string): string {
   const date = new Date(`${eveningDate.slice(0, 10)}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "short",
     timeZone: "UTC",
@@ -577,7 +577,7 @@ export function offlineWhen(
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";
   return t("nights.offlineAt", {
-    day: new Intl.DateTimeFormat(locale, {
+    day: dateFormat(locale, {
       day: "numeric",
       month: "short",
       ...(timeZone ? { timeZone } : {}),

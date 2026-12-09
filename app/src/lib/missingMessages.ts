@@ -24,7 +24,7 @@ import type {
   Proposal,
 } from "./bridge";
 import type { Translate } from "../i18n/locale.ts";
-import { conjunction, pluralText } from "./written.ts";
+import { conjunction, formatExposure, pluralText } from "./written.ts";
 
 export type NoteLevel = "warning" | "information";
 
@@ -38,9 +38,7 @@ export function secondsText(
 ): string {
   // A no-break space: the unit never wraps away from its number.
   return t("common.secondsShort", {
-    count: new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(
-      value,
-    ),
+    count: formatExposure(value, locale),
   }).replace(/ /g, "\u00a0");
 }
 
@@ -58,6 +56,11 @@ export function calibrationNoteText(
 ): string {
   switch (note.code) {
     case "noDark":
+      // Darks whose exposure no header says: none is named, never « de  ».
+      if (note.foundSeconds.length === 0)
+        return pluralText(t, locale, "calibration.noDarkUnknown", note.count, {
+          exposure: secondsText(t, locale, note.exposureSeconds),
+        });
       return pluralText(t, locale, "calibration.noDark", note.count, {
         exposure: secondsText(t, locale, note.exposureSeconds),
         found: conjunction(

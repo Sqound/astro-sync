@@ -181,7 +181,7 @@ export function useIncidents(
   const poseLines = useMemo(() => {
     if (!night) return [];
     const format = (value: number, digits: number) =>
-      new Intl.NumberFormat(locale, {
+      new Intl.NumberFormat(locale, { useGrouping: false,
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
       }).format(value);

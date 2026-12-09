@@ -34,7 +34,7 @@ export function processingSize(
   }
   if (bytes >= 500_000) {
     return t("common.megabytes", {
-      value: new Intl.NumberFormat(locale, {
+      value: new Intl.NumberFormat(locale, { useGrouping: false,
         maximumFractionDigits: 0,
       }).format(Math.round(bytes / 1_000_000)),
     });

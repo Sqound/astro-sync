@@ -164,7 +164,7 @@ type Translate = (
 ) => string;
 
 function decimal(locale: string, value: number, digits: number): string {
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(locale, { useGrouping: false,
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(value);

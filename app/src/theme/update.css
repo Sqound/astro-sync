@@ -1,0 +1,123 @@
+/*
+ * The update of the application by itself: the card of a new version at the
+ * top of every screen (`UpdateBanner.tsx`) and the zone « Mises à jour » of
+ * Réglages (`UpdateSettings.tsx`). Same rule as `primitives.css`: every value
+ * is a `var(--as-*)` reference, never a colour literal.
+ */
+
+/* The slot of the card: one of the content's direct children, so it takes
+   the content's width; the screen under it keeps its own top margin. */
+.as-content > .as-update-slot {
+  padding-bottom: 0;
+}
+
+.as-update {
+  gap: var(--as-space-md);
+}
+
+.as-update--failed {
+  border-color: var(--as-color-destructive-edge);
+}
+
+.as-update__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--as-space-md);
+}
+
+.as-update__glyph {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-top: 0.125rem;
+  color: var(--as-color-gold-accent);
+}
+
+.as-update--failed .as-update__glyph {
+  color: var(--as-color-destructive-text);
+}
+
+.as-update__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--as-space-sm);
+  min-width: 0;
+}
+
+.as-update__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* The news in two lines at most, each cut with an ellipsis (the whole line on
+   hover, the release's page behind « Voir les nouveautés »). */
+.as-update__notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--as-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--as-color-muted-text);
+}
+
+.as-update__notes li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-update__line {
+  margin: 0;
+  color: var(--as-color-muted-text);
+}
+
+.as-update__reason {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--as-color-destructive-text);
+  overflow-wrap: anywhere;
+}
+
+.as-update__percent {
+  flex: none;
+  min-width: 3rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--as-color-muted-text);
+}
+
+/* « Voir les nouveautés » on the left, « Plus tard » and the action of the
+   card on the right. */
+.as-update__news {
+  margin-right: auto;
+}
+
+/* Réglages › Général › « Mises à jour ». */
+.as-update-settings__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--as-space-sm);
+}
+
+.as-update-settings__star {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--as-color-gold-accent);
+}
+
+.as-update-settings__status {
+  margin: 0;
+}
+
+.as-update-settings__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--as-space-md);
+  cursor: pointer;
+}

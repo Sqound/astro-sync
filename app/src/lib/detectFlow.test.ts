@@ -16,28 +16,39 @@ test("the window starts empty with the sub-folders ticked", () => {
   assert.equal(windowReady(EMPTY_DETECT_WINDOW), false);
 });
 
-test("the frames' folder is required, even when the others are chosen", () => {
-  let state = withFolder(EMPTY_DETECT_WINDOW, "calibration", "/c");
+test("« Vos images » is required, even when the optional folders are chosen", () => {
+  let state = withFolder(EMPTY_DETECT_WINDOW, "darks", "/d");
   state = withFolder(state, "logs", "/l");
   assert.equal(windowReady(state), false);
   state = withFolder(state, "fits", "/f");
   assert.equal(windowReady(state), true);
   assert.equal(windowReady(withFolder(state, "fits", null)), false);
+  // The copies of a Vespera are images to read too.
+  assert.equal(
+    windowReady({ ...EMPTY_DETECT_WINDOW, copies: ["/w/vespera/m65"] }),
+    true,
+  );
 });
 
-test("the request carries one folder per chosen location and the sub-folders choice", () => {
-  const state = withFolder(
-    withFolder(EMPTY_DETECT_WINDOW, "fits", "/f"),
-    "logs",
-    "/l",
-  );
-  assert.deepEqual(buildRequest(state), {
-    fits: ["/f"],
+test("the request carries each calibration folder with its type, and the copies as images", () => {
+  let state = withFolder(EMPTY_DETECT_WINDOW, "fits", "/f");
+  state = withFolder(state, "darks", "/d");
+  state = withFolder(state, "flats", "/fl");
+  state = withFolder(state, "darkFlats", "/df");
+  state = withFolder(state, "bias", "/b");
+  state = withFolder(state, "logs", "/l");
+  assert.deepEqual(buildRequest({ ...state, copies: ["/c1"] }), {
+    fits: ["/f", "/c1"],
     calibration: [],
+    darks: ["/d"],
+    flats: ["/fl"],
+    darkFlats: ["/df"],
+    bias: ["/b"],
     logs: ["/l"],
     subfolders: true,
   });
   assert.equal(buildRequest({ ...state, subfolders: false }).subfolders, false);
+  assert.deepEqual(buildRequest(EMPTY_DETECT_WINDOW).darks, []);
 });
 
 test("the bar follows the files read and stays empty without a total", () => {
@@ -54,23 +65,20 @@ test("the engine's errors are told apart from a cancellation", () => {
   assert.equal(isCancelled("cancelled"), true);
 });
 
-test("the window opens on the last folders; « Lancer » keeps the three, not the sending's", async () => {
-  const { windowFromLast, lastFoldersOf, foundLines } =
+test("the step opens empty, the last folder offered; a device's folder is not kept as yours", async () => {
+  const { windowFromLast, lastFoldersOf, lastImagesFolder, foundLines } =
     await import("./detectFlow.ts");
-  const opened = windowFromLast({ fits: "/a", logs: "/l", sessionFits: "/s" });
-  assert.deepEqual(
-    [opened.fits, opened.calibration, opened.logs, opened.subfolders],
-    ["/a", null, "/l", true],
-  );
-  assert.deepEqual(
-    lastFoldersOf({ ...opened, calibration: "/c" }, { sessionFits: "/s" }),
-    {
-      sessionFits: "/s",
-      fits: "/a",
-      calibration: "/c",
-      logs: "/l",
-    },
-  );
+  const last = { fits: "/a", logs: "/l", sessionFits: "/s" };
+  const opened = windowFromLast(last);
+  assert.equal(opened.fits, null);
+  assert.equal(lastImagesFolder(last), "/a");
+  const chosen = { ...opened, fits: "/b", logs: "/l2" };
+  assert.deepEqual(lastFoldersOf(chosen, last), {
+    sessionFits: "/s",
+    fits: "/b",
+    logs: "/l2",
+  });
+  assert.deepEqual(lastFoldersOf(chosen, last, true), last);
   const t = (key: string, values?: Record<string, string | number>) =>
     `${key}${values ? JSON.stringify(values) : ""}`;
   const plural = (key: string, count: number) => `${key}:${count}`;

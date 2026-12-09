@@ -49,7 +49,7 @@ import { mainGroups, type OnlineRead } from "../../lib/mainImage";
 import { oncePerSubject, tidyNames, tidyStateOf } from "../../lib/tidy";
 import { nightDay } from "../../lib/nights";
 import { summaryImageView } from "../../lib/summaryImages";
-import { formatMinutes, pluralText } from "../../lib/written";
+import { formatMinutes, pluralText, dateFormat } from "../../lib/written";
 import {
   badgeClassName,
   buttonClassName,
@@ -83,7 +83,7 @@ export function summaryHead(
   const attached = attachedFrames(rows);
   const plans = outcome.multiNight;
   const day = (date: string) =>
-    new Intl.DateTimeFormat(locale, {
+    dateFormat(locale, {
       day: "numeric",
       month: "long",
       timeZone: "UTC",
@@ -97,7 +97,7 @@ export function summaryHead(
       : null,
     attached.sessions > 0
       ? t("detect.result.attached", {
-          frames: attached.frames.toLocaleString(locale),
+          frames: attached.frames.toLocaleString(locale, { useGrouping: false }),
           sessions: attached.sessions,
         })
       : null,

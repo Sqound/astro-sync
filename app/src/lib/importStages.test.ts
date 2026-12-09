@@ -833,11 +833,24 @@ test("step 2, the card of « Sessions » and the primary of step 4 say it, in th
   );
   assert.match(card, /!presence\.written && \(/);
   assert.match(card, /t\("import\.card\.nothingWritten"\)/);
-  // « Abandonner l'import » asks first, a destructive primary beside a link.
-  assert.match(
-    card,
-    /presence\.confirmAbandon \? setAsking\(true\) : imp\.abandon\(\)/,
-  );
+  // « Abandonner l'import » always asks first (the provisional folders and
+  // links are removed), a destructive primary beside a link: the button only
+  // opens the dialog, never abandons by itself.
+  assert.match(card, /onClick=\{\(\) => setAsking\(true\)\}/);
+  assert.doesNotMatch(card, /onClick=\{\(\) => imp\.abandon\(\)\}/);
+  assert.doesNotMatch(card, /confirmAbandon/);
   assert.match(card, /buttonClassName\("primary", \{ destructive: true \}\)/);
   assert.match(card, /role="dialog"/);
+});
+
+test("« macOS bloque le réseau local » carries a « Réessayer » that searches again, waiting while it runs", () => {
+  const step = readFileSync(
+    new URL("../screens/detect/FoldersStep.tsx", import.meta.url),
+    "utf8",
+  );
+  const blocked = step.slice(step.indexOf("if (device.blocked)"));
+  assert.match(blocked, /errors\.local_network_blocked/);
+  assert.match(blocked, /as-actions as-actions--start/);
+  assert.match(blocked, /onClick=\{imp\.device\.search\}/);
+  assert.match(blocked, /<Waiting size="inline" label=\{t\("device\.retry"\)\}/);
 });

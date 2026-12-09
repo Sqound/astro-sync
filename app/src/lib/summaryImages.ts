@@ -56,7 +56,7 @@ export function summaryImageView(
     : stop
       ? t(stop.labelKey)
       : t("wizard.treatments.contrast.summary.custom", {
-          value: new Intl.NumberFormat(locale, {
+          value: new Intl.NumberFormat(locale, { useGrouping: false,
             minimumFractionDigits: 1,
             maximumFractionDigits: 2,
           }).format(row.contrast ?? 0),

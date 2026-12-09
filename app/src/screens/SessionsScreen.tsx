@@ -71,7 +71,10 @@ const READ_IN_FULL = 12;
 export function SessionsScreen({
   onOpenNight,
   onImport,
+  onBack,
 }: {
+  /** « Retour à l'envoi »: back to « Envoyer vos nuits ». */
+  onBack?: () => void;
   capabilitiesState: CapabilitiesState | null;
   onOpenNight: (
     sessionId: string,
@@ -201,6 +204,18 @@ export function SessionsScreen({
 
   return (
     <div className="as-page as-page--list">
+      {onBack && (
+        <div className="as-actions as-actions--start">
+          <button
+            type="button"
+            className="as-button as-button--link as-back"
+            onClick={onBack}
+          >
+            <Icon name="back" className="as-button__icon" />
+            {t("entry.back")}
+          </button>
+        </div>
+      )}
       <PageTop>
         <div className="as-page__head">
           <div>
@@ -216,17 +231,6 @@ export function SessionsScreen({
             >
               {t("common.refresh")}
             </button>
-            {!empty && (
-              <button
-                type="button"
-                className={`${buttonClassName("tertiary")} as-detect-open`}
-                disabled={serviceDown || notPaired}
-                onClick={onImport}
-              >
-                <Icon name="folder" className="as-button__icon" />
-                {t("sessions.detect")}
-              </button>
-            )}
             {!empty && (
               <button
                 type="button"
@@ -283,17 +287,8 @@ export function SessionsScreen({
             <path d="M50 2 56 40 94 26 62 50 94 74 56 60 50 98 44 60 6 74 38 50 6 26 44 40Z" />
           </svg>
           <p>{t("nights.empty")}</p>
-          <p className={helpTextClassName}>{t("nights.emptyDetect")}</p>
+          <p className={helpTextClassName}>{t("nights.emptyEntry")}</p>
           <div className="as-actions as-empty__actions">
-            <button
-              type="button"
-              className={buttonClassName("primary")}
-              disabled={serviceDown || notPaired}
-              onClick={onImport}
-            >
-              <Icon name="folder" className="as-button__icon" />
-              {t("sessions.detect")}
-            </button>
             <button
               type="button"
               className={buttonClassName("secondary")}

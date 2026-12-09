@@ -218,7 +218,7 @@ export function afterGuideCopy(
     ? {
         tone: "success",
         text: say("guide.ask.guideCopied", {
-          count: new Intl.NumberFormat(locale).format(chars),
+          count: new Intl.NumberFormat(locale, { useGrouping: false }).format(chars),
         }),
         offersOpen: false,
       }

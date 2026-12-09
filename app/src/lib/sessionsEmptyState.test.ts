@@ -4,9 +4,10 @@ import test from "node:test";
 
 import { SUPPORTED_LOCALES } from "../i18n/locale.ts";
 
-// With no session yet, the Sessions screen must not leave a new person
-// with « Create a session » alone -- the detection of the sessions from
-// the capture folders is the normal first gesture.
+// With no session yet, the Sessions screen (reached by « Envoi manuel » or
+// « Voir mes sessions ») has no primary: the detection lives on « Envoyer vos
+// nuits », the page before. The empty state offers the creation alone, as a
+// secondary, and says where the detection is.
 
 const source = (relative: string) =>
   readFileSync(new URL(`../${relative}`, import.meta.url), "utf8");
@@ -22,35 +23,32 @@ function emptyBlock(): string {
   return text.slice(start, end);
 }
 
-test("the empty state offers the detection as the primary and the creation as the secondary, in one row", () => {
+test("the empty state has no primary: the creation alone, as a secondary", () => {
   const block = emptyBlock();
   const buttons = [...block.matchAll(/<button[\s\S]*?<\/button>/g)].map(
     (match) => match[0],
   );
-  assert.equal(buttons.length, 2, "two actions, no more");
-  const [first, second] = buttons;
-  assert.match(first, /buttonClassName\("primary"\)/);
-  assert.match(first, /onClick=\{onImport\}/);
-  assert.match(first, /t\("sessions\.detect"\)/);
-  assert.match(second, /buttonClassName\("secondary"\)/);
-  assert.match(second, /setCreating\(true\)/);
-  assert.match(second, /t\("nights\.create"\)/);
-  assert.match(block, /as-empty__actions/, "both sit in the same row");
-  assert.match(
-    block,
-    /t\("nights\.emptyDetect"\)/,
-    "the detection is explained",
-  );
+  assert.equal(buttons.length, 1, "one action");
+  assert.match(buttons[0], /buttonClassName\("secondary"\)/);
+  assert.match(buttons[0], /setCreating\(true\)/);
+  assert.doesNotMatch(block, /buttonClassName\("primary"\)/);
+  assert.match(block, /t\("nights\.emptyEntry"\)/, "the detection is placed");
 });
 
-test("the explanation of the detection is written in every language", () => {
+test("the list leaves no way to the detection but « Retour à l'envoi »", () => {
+  const text = source("screens/SessionsScreen.tsx");
+  assert.doesNotMatch(text, /t\("sessions\.detect"\)/);
+  assert.match(text, /t\("entry\.back"\)/);
+});
+
+test("where the detection is, written in every language", () => {
   for (const locale of SUPPORTED_LOCALES) {
     const dictionary = JSON.parse(source(`i18n/${locale}.json`)) as Record<
       string,
       string
     >;
     assert.ok(
-      (dictionary["nights.emptyDetect"] ?? "").trim().length > 0,
+      (dictionary["nights.emptyEntry"] ?? "").trim().length > 0,
       locale,
     );
   }

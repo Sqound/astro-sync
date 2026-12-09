@@ -114,7 +114,7 @@ test("each notch says its name, its size and share of the whole image, and its e
     notch: REAL.notches[0],
   });
   assert.equal(first.name, "Zone commune");
-  assert.equal(plain(first.size), "2 152 × 1 378 px · 36 % de l’image entière");
+  assert.equal(plain(first.size), "2152 × 1378 px · 36 % de l’image entière");
   assert.equal(plain(first.exposure), "3 h 35 partout, dont 1 h 48 en Hα");
   assert.equal(first.note.tone, "muted");
   assert.equal(
@@ -128,7 +128,7 @@ test("each notch says its name, its size and share of the whole image, and its e
   });
   assert.equal(mark.name, "Cadre conseillé");
   assert.equal(mark.mark, true);
-  assert.equal(plain(mark.size), "2 154 × 1 994 px · 52 % de l’image entière");
+  assert.equal(plain(mark.size), "2154 × 1994 px · 52 % de l’image entière");
   assert.equal(
     plain(mark.exposure),
     "5 % du cadre à 1 h 48 au lieu de 3 h 35, sans Hα",
@@ -144,7 +144,7 @@ test("each notch says its name, its size and share of the whole image, and its e
   });
   assert.equal(whole.name, "Tout le champ");
   assert.equal(whole.isDefault, true);
-  assert.equal(plain(whole.size), "2 160 × 3 840 px");
+  assert.equal(plain(whole.size), "2160 × 3840 px");
   assert.equal(
     plain(whole.exposure),
     "38 % du cadre à 1 h 48 au lieu de 3 h 35, sans Hα",

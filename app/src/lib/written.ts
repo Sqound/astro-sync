@@ -8,6 +8,28 @@ import type { TranslateParams } from "../i18n/locale.ts";
 
 type Translate = (key: string, params?: TranslateParams) => string;
 
+/** A date formatter of the language that writes the first of the month
+ * as French writes it (« mar. 1er déc. », never « mar. 1 déc. »); the
+ * other languages are as `Intl.DateTimeFormat` writes them. */
+export function dateFormat(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): { format: (date?: Date | number) => string } {
+  const formatter = new Intl.DateTimeFormat(locale, options);
+  const french = /^fr(?:-|$)/i.test(formatter.resolvedOptions().locale);
+  return {
+    format(date) {
+      if (!french) return formatter.format(date);
+      return formatter
+        .formatToParts(date)
+        .map((part) =>
+          part.type === "day" && /^0?1$/.test(part.value) ? "1er" : part.value,
+        )
+        .join("");
+    },
+  };
+}
+
 /** « mer. 16 sept., 23:40 » -- the weekday, the day, the month and the hour of
  * the instant, in the computer's time zone (or `timeZone`) and in the
  * language of the window. An instant that cannot be read gives « — ». */
@@ -20,7 +42,7 @@ export function formatDateTime(
   if (date === null) {
     return "—";
   }
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -41,7 +63,7 @@ export function formatDay(
   if (date === null) {
     return "—";
   }
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -59,10 +81,23 @@ function toDate(
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** An exposure in seconds as the screens write it, never a raw float:
+ * three significant digits under a second (« 0,167 », « 0,0001 »), two
+ * decimals at most above (« 1 », « 2,5 », « 15 », « 300 »), in the decimal
+ * mark of the language and without a thousands separator. The unit stays in
+ * the sentence's key. */
+export function formatExposure(seconds: number, locale: string): string {
+  const options: Intl.NumberFormatOptions =
+    Math.abs(seconds) < 1
+      ? { useGrouping: false, maximumSignificantDigits: 3 }
+      : { useGrouping: false, maximumFractionDigits: 2 };
+  return new Intl.NumberFormat(locale, options).format(seconds);
+}
+
 /** A number with one decimal, in the decimal mark of the language (« 4,1 »,
  * « 4.1 »). */
 export function oneDecimal(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(locale, { useGrouping: false,
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   }).format(value);
@@ -145,7 +180,7 @@ function sizeIn(
   // One decimal, never rounded up (« 230,9 Go » left, not « 231 »), and
   // none when it is zero (« 412 Mo »).
   const value = (amount: number) =>
-    new Intl.NumberFormat(locale, {
+    new Intl.NumberFormat(locale, { useGrouping: false,
       minimumFractionDigits: 0,
       maximumFractionDigits: 1,
     }).format(Math.floor(amount * 10 + 1e-6) / 10);

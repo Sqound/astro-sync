@@ -89,7 +89,7 @@ export function formatNumber(
   value: number,
   minDecimals = 0,
 ): string {
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(locale, { useGrouping: false,
     minimumFractionDigits: minDecimals,
     maximumFractionDigits: 2,
   }).format(value);

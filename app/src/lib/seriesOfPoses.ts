@@ -120,7 +120,7 @@ export function seriesBoxKey(targetId: string, key: string): string {
 const NBSP = " ";
 
 function exposureText(locale: string, seconds: number): string {
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(seconds)}${NBSP}s`;
+  return `${new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 3 }).format(seconds)}${NBSP}s`;
 }
 
 /** A duration as a series writes it (« 45 s », « 6 min », « 3 h 34 »,
@@ -153,7 +153,7 @@ export function seriesRowText(
     return t("series.row", {
       exposure,
       gain: String(series.gain),
-      frames: new Intl.NumberFormat(locale).format(series.frames),
+      frames: new Intl.NumberFormat(locale, { useGrouping: false }).format(series.frames),
       duration,
     });
   return t("series.rowShort", { exposure, duration });
@@ -174,7 +174,7 @@ export function seriesBanner(
       frames:
         entry.series.frames === null
           ? "?"
-          : new Intl.NumberFormat(locale).format(entry.series.frames),
+          : new Intl.NumberFormat(locale, { useGrouping: false }).format(entry.series.frames),
       duration: durationText(t, entry.series),
     }),
   );

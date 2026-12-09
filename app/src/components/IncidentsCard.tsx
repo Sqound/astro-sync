@@ -724,8 +724,8 @@ export function IncidentDialog({
           />
         </label>
         <p className={`${helpTextClassName} as-incident-dialog__count`}>
-          {new Intl.NumberFormat(locale).format([...text].length)} /{" "}
-          {new Intl.NumberFormat(locale).format(max)}
+          {new Intl.NumberFormat(locale, { useGrouping: false }).format([...text].length)} /{" "}
+          {new Intl.NumberFormat(locale, { useGrouping: false }).format(max)}
         </p>
         <div className="as-actions as-incident-dialog__foot">
           {!adding && (

@@ -187,6 +187,7 @@ fn record_of(
     file: &WalkedFile,
     folders: Vec<String>,
     location: Location,
+    root_kind: Option<FrameType>,
 ) -> FrameRecord {
     let acquisition = fits::extract_acquisition_record(header);
     let target = header_target(header);
@@ -204,7 +205,11 @@ fn record_of(
     // In a calibration folder the folder is right: the ASIAIR writes `Light`
     // on darks taken in its « Light » mode. A light without any type in the
     // folder of FITS is a light (the Vespera writes none).
-    let by_folder = folder_kind(&folders).filter(|kind| *kind != FrameType::Light);
+    // A folder given as one type ("The darks") says it too, below the
+    // names of its own sub-folders.
+    let by_folder = folder_kind(&folders)
+        .filter(|kind| *kind != FrameType::Light)
+        .or(root_kind);
     let (kind, kind_from_folder) = match (by_folder, header_kind) {
         (Some(folder), header) => (Some(folder), header != Some(folder)),
         (None, Some(header)) => (Some(header), false),
@@ -507,20 +512,23 @@ pub fn read_locations(
     if request.fits.is_empty() {
         return Err(DetectError::NoFitsFolder);
     }
-    let roots: Vec<(Location, &PathBuf)> = request
+    // Each root with the type the person gave its folder ("The darks"…):
+    // `None` for the folders of FITS, of mixed calibration and of logs.
+    let calibration = request.calibration_roots();
+    let roots: Vec<(Location, &PathBuf, Option<FrameType>)> = request
         .fits
         .iter()
-        .map(|p| (Location::Fits, p))
+        .map(|p| (Location::Fits, p, None))
         .chain(
-            request
-                .calibration
+            calibration
                 .iter()
-                .map(|p| (Location::Calibration, p)),
+                .map(|(p, kind)| (Location::Calibration, *p, *kind)),
         )
-        .chain(request.logs.iter().map(|p| (Location::Logs, p)))
+        .chain(request.logs.iter().map(|p| (Location::Logs, p, None)))
         .collect();
     let fits_roots = canonical_roots(&request.fits);
-    let calibration_roots = canonical_roots(&request.calibration);
+    let calibration_paths: Vec<PathBuf> = calibration.iter().map(|(p, _)| (*p).clone()).collect();
+    let calibration_roots = canonical_roots(&calibration_paths);
     let only_in_calibration = |canonical: &Path| {
         calibration_roots
             .iter()
@@ -532,11 +540,11 @@ pub fn read_locations(
     let mut seen: HashSet<PathBuf> = HashSet::new();
     // Where in `todo` each file to read is, by its path on disk.
     let mut queued: HashMap<PathBuf, usize> = HashMap::new();
-    let mut todo: Vec<(Location, &PathBuf, WalkedFile)> = Vec::new();
+    let mut todo: Vec<(Location, &PathBuf, Option<FrameType>, WalkedFile)> = Vec::new();
     // Files met by the walks of the locations done so far: the count the
     // window shows while the files are searched is the whole one.
     let mut walked_before = 0_u64;
-    for (location, root) in roots {
+    for (location, root, root_kind) in roots {
         // Before the first header is read the window would say nothing (and
         // « 0 sur 0 »): the walk says how many files it met and where.
         let report = |found: u64, folder: &std::path::Path| {
@@ -602,7 +610,7 @@ pub fn read_locations(
             let canonical = std::fs::canonicalize(&file.path).unwrap_or_else(|_| file.path.clone());
             if seen.insert(canonical.clone()) {
                 queued.insert(canonical, todo.len());
-                todo.push((location, root, file));
+                todo.push((location, root, root_kind, file));
             } else if location == Location::Calibration
                 && let Some(&index) = queued.get(&canonical)
                 && todo[index].0 == Location::Fits
@@ -610,17 +618,17 @@ pub fn read_locations(
             {
                 // A calibration frame first met through a night's link: read
                 // where it lives, as calibration.
-                todo[index] = (location, root, file);
+                todo[index] = (location, root, root_kind, file);
             }
         }
     }
 
     let total = todo.len() as u64;
-    let bytes_total: u64 = todo.iter().map(|(_, _, f)| f.stamp.size).sum();
+    let bytes_total: u64 = todo.iter().map(|(_, _, _, f)| f.stamp.size).sum();
     let mut bytes_done = 0_u64;
     let mut tally = Tally::default();
     let mut notes: HashMap<PathBuf, Vec<(String, String)>> = HashMap::new();
-    for (index, (location, root, file)) in todo.into_iter().enumerate() {
+    for (index, (location, root, root_kind, file)) in todo.into_iter().enumerate() {
         if options.cancel.is_some_and(|c| c.is_cancelled()) {
             return Err(DetectError::Cancelled);
         }
@@ -670,7 +678,7 @@ pub fn read_locations(
         }
         match detection::read_frame_header(&file.path, file.class) {
             Some(header) => {
-                let mut record = record_of(&header, &file, folders.clone(), location);
+                let mut record = record_of(&header, &file, folders.clone(), location, root_kind);
                 // Whatever location found it: a light read from a folder
                 // also given as calibration is a light all the same.
                 if record.kind == Some(FrameType::Light) && record.filter.is_none() {

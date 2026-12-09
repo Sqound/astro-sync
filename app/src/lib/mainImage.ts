@@ -20,6 +20,7 @@
 import type { NightOnline, OnlineCapture } from "./bridge";
 import { seriesKeyOfRow, type SummaryImage } from "./detectTreatments.ts";
 import { seriesKey } from "./seriesOfPoses.ts";
+import { dateFormat } from "./written.ts";
 
 /** The choice that keeps the main image the space holds. */
 export const KEEP = "keep";
@@ -323,7 +324,7 @@ export function sinceDate(
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   const sameYear = date.getUTCFullYear() === now.getUTCFullYear();
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "short",
     ...(sameYear ? {} : { year: "numeric" }),

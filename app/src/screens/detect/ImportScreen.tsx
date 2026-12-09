@@ -15,6 +15,7 @@ import { ImportDone } from "./ImportDone";
 import { ImportSummary, summaryHead } from "./ImportSummary";
 import { ImportTreatments, treatmentsLine } from "./ImportTreatments";
 import { FoldersStep } from "./FoldersStep";
+import { deviceHead } from "../../lib/deviceFlow";
 import { ReviewStep, reviewLine } from "./ReviewStep";
 
 /**
@@ -29,11 +30,14 @@ import { ReviewStep, reviewLine } from "./ReviewStep";
  */
 export function ImportScreen({
   onLeave,
+  onSessions,
   onOpenNight,
   onOpen,
 }: {
-  /** « Retour aux sessions ». */
+  /** « Retour à l'envoi ». */
   onLeave: () => void;
+  /** « Retour aux sessions » of « Terminé »: the list of the sessions. */
+  onSessions?: () => void;
   onOpenNight: (
     sessionId: string,
     step: WizardStep | null,
@@ -97,14 +101,14 @@ export function ImportScreen({
   return (
     <WizardFrame
       className={`as-import as-import--step-${state.step}`}
-      back={{ label: t("import.back"), onClick: onLeave }}
-      eyebrow={t("detect.title")}
+      back={{ label: t("entry.back"), onClick: onLeave }}
+      eyebrow={t("entry.auto.title")}
       title={head.title}
       line={head.line}
       steps={steps}
       stepKey={state.step}
     >
-      {state.step === 1 && <FoldersStep />}
+      {state.step === 1 && <FoldersStep onHome={() => onOpen("home")} />}
       {state.step === 2 && <ReviewStep onOpen={onOpen} />}
       {state.step === 3 && <ImportTreatments />}
       {state.step === 4 && (
@@ -116,7 +120,7 @@ export function ImportScreen({
           }
         />
       )}
-      {state.step === 5 && <ImportDone onLeave={onLeave} />}
+      {state.step === 5 && <ImportDone onLeave={onSessions ?? onLeave} />}
     </WizardFrame>
   );
 }
@@ -132,8 +136,13 @@ function headOf(
   switch (state.step) {
     case 1:
       return state.scan
-        ? { title: t("detect.scan.title"), line: t("detect.lead") }
-        : { title: t("import.folders.title"), line: t("detect.lead") };
+        ? {
+            title: state.device.picked
+              ? t("device.reading", { device: state.device.picked.name })
+              : t("detect.scan.title"),
+            line: t("detect.lead"),
+          }
+        : deviceHead(t, state.device, locale);
     case 2:
       return {
         title: t("detect.review.title"),

@@ -23,7 +23,9 @@ import { pluralText } from "../../lib/written";
 import { EquipmentCard } from "./review/EquipmentCard";
 import { MultiNightCard } from "./review/MultiNightCard";
 import { NothingReadable } from "./review/MissingParts";
-import { NightsCard } from "./review/NightsCard";
+import { NightsCard, proposalHasDevice } from "./review/NightsCard";
+import { Icon } from "../../components/Icon";
+import { helpTextClassName } from "../../theme";
 import { PlacesCard } from "./review/PlacesCard";
 import { ReviewSummary } from "./review/SummaryFoot";
 import { plainPrimaryLabel } from "./importWords";
@@ -41,8 +43,10 @@ export function reviewLine(
   if (!proposal) return null;
   const reading = proposal.reading;
   const folder = state.choices.fits;
+  // From a device: its name (« Seestar », « Vespera ») stands for the folder.
+  const source = state.device.source;
   return [
-    folder ? displayPath(folder, homeOf(folder)) : null,
+    source ?? (folder ? displayPath(folder, homeOf(folder)) : null),
     t("detect.review.read", {
       files: fmt(reading.filesRead, locale),
       lights: fmt(reading.lights, locale),
@@ -102,7 +106,9 @@ export function ReviewStep({ onOpen }: { onOpen: (screen: ScreenId) => void }) {
           details={<p>{t("detect.review.details")}</p>}
         />
       )}
+      <DeviceBack />
       <Notice tone="error">{state.error}</Notice>
+      {proposalHasDevice(proposal) && <KindLegend />}
       <NothingReadable
         proposal={proposal}
         open={listOpen}
@@ -157,4 +163,50 @@ export function ReviewStep({ onOpen }: { onOpen: (screen: ScreenId) => void }) {
 }
 
 const fmt = (value: number, locale: string) =>
-  new Intl.NumberFormat(locale).format(value);
+  new Intl.NumberFormat(locale, { useGrouping: false }).format(value);
+
+/** After a copy from a Vespera: the computer is back on its network, or the
+ * person is asked to go back to it. */
+function DeviceBack() {
+  const { t } = useI18n();
+  const back = useImport().state.device.back;
+  if (!back) return null;
+  // Still on the Vespera's network: said where it is seen, at the top.
+  if (back.kind === "failed")
+    return (
+      <Notice tone="warning" reveal>
+        {t("vespera.reconnect", { network: back.network })}
+      </Notice>
+    );
+  if (back.kind === "unknown")
+    return (
+      <Notice tone="warning" reveal>
+        {t("vespera.reconnectUsual")}
+      </Notice>
+    );
+  return (
+    <div
+      className="as-notice as-notice--success as-notice--inline"
+      role="status"
+    >
+      <span>
+        <Icon name="check" className="as-icon" />{" "}
+        {t("vespera.back", { network: back.network })}
+      </span>
+    </div>
+  );
+}
+
+/** What the chips of the targets say, once, above the cards. */
+function KindLegend() {
+  const { t } = useI18n();
+  return (
+    <p className={`${helpTextClassName} as-kind-legend`}>
+      {t("detect.kind.legendLead")}{" "}
+      <span className="as-kind__chip">{t("detect.kind.master")}</span>{" "}
+      <span className="as-kind__chip">{t("detect.kind.final")}</span>{" "}
+      <span className="as-kind__chip">{t("detect.kind.rawNoCount")}</span>
+      {t("detect.kind.legendEnd")}
+    </p>
+  );
+}

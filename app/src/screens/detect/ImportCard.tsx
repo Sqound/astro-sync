@@ -14,9 +14,9 @@ import {
  * 7000 · Étape 3 · Traitements · 12 % » with its bar, or « Import en attente de
  * vous · Étape 4 · Récapitulatif », and « Reprendre ». Until step 4's primary,
  * the card says nothing is written to the space yet. « Abandonner l'import »
- * closes an import that waits: nothing created is undone; once the treatments
- * may have made provisional folders, it asks first, and removes them (their
- * links and Astro Sync's images, never a file of the person's).
+ * closes an import that waits: nothing created is undone; it always asks
+ * first, and removes the provisional folders the treatments may have made
+ * (their links and Astro Sync's images, never a file of the person's).
  */
 export function ImportCard({ onResume }: { onResume: () => void }) {
   const { t } = useI18n();
@@ -59,9 +59,7 @@ export function ImportCard({ onResume }: { onResume: () => void }) {
           <button
             type="button"
             className={`${buttonClassName("link")} as-import-card__abandon`}
-            onClick={() =>
-              presence.confirmAbandon ? setAsking(true) : imp.abandon()
-            }
+            onClick={() => setAsking(true)}
           >
             {t("import.card.abandon")}
           </button>

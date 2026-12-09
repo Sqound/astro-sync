@@ -263,7 +263,7 @@ test("« Copier le guide entier »: copied with the count of characters; refused
   assert.equal(copied.offersOpen, false);
   assert.match(
     copied.text.replace(/[  ]/gu, " "),
-    /^Guide copié \(5 812 caractères\)\. Collez-le dans la conversation si l’assistant ne peut pas lire le fichier\.$/u,
+    /^Guide copié \(5812 caractères\)\. Collez-le dans la conversation si l’assistant ne peut pas lire le fichier\.$/u,
   );
   const refused = afterGuideCopy(false, 5812, fr, "fr");
   assert.equal(refused.tone, "warning");
