@@ -217,6 +217,11 @@ fn record_of(
     } else {
         None
     };
+    // A device's stack: one pose's exposure, as its header tells it.
+    let exposure_seconds = device
+        .as_ref()
+        .and_then(|d| d.exposure_seconds)
+        .or(acquisition.exposure_seconds);
     FrameRecord {
         path: file.path.clone(),
         folders,
@@ -225,7 +230,9 @@ fn record_of(
         kind_from_folder,
         stacked,
         device,
-        object: target.object,
+        object: target
+            .object
+            .map(|object| restored_object(object, &file.path)),
         ra_degrees: target.ra_degrees,
         dec_degrees: target.dec_degrees,
         field_degrees: target.field_degrees,
@@ -234,7 +241,7 @@ fn record_of(
             .as_deref()
             .and_then(parse_iso8601_utc_to_unix_seconds),
         date_zone_unknown: acquisition.date_zone_unknown,
-        exposure_seconds: acquisition.exposure_seconds,
+        exposure_seconds,
         filter: acquisition
             .filter
             .map(|f| f.trim().to_string())
@@ -251,6 +258,34 @@ fn record_of(
         lst_hours: header.get("LST").and_then(parse_angle),
         bayer: text(header, "BAYERPAT"),
         band_guess: None,
+    }
+}
+
+/// The export of a Vespera as the record of its night: a stacked image of a
+/// known device, the final image of its target (never a pose, never a
+/// master).
+fn vaonis_record(
+    export: device_master::VaonisExport,
+    file: &WalkedFile,
+    folders: Vec<String>,
+) -> FrameRecord {
+    FrameRecord {
+        path: file.path.clone(),
+        folders,
+        in_calibration_location: false,
+        kind: Some(FrameType::Light),
+        kind_from_folder: false,
+        stacked: true,
+        object: export.object,
+        date_obs: export
+            .date_utc
+            .as_deref()
+            .and_then(parse_iso8601_utc_to_unix_seconds),
+        exposure_seconds: export.info.exposure_seconds,
+        instrume: export.model,
+        focal_length_mm: export.focal_length_mm,
+        device: Some(export.info),
+        ..FrameRecord::default()
     }
 }
 
@@ -554,6 +589,11 @@ pub fn read_locations(
             }
             let wanted = match location {
                 Location::Logs => file.class == FileClass::Log,
+                // The export of a Vespera (a TIFF with its JSON file) is the
+                // night's image when the device kept no pose.
+                Location::Fits if file.class == FileClass::Image => {
+                    device_master::vaonis_sidecar(&file.path).is_some()
+                }
                 _ => file.class.is_frame() || file.class == FileClass::Log,
             };
             if !wanted {
@@ -617,6 +657,17 @@ pub fn read_locations(
             continue;
         }
         let folders = folders_of(root, &file.relative_path);
+        if file.class == FileClass::Image {
+            match device_master::vaonis_export(&file.path) {
+                Some(export) => {
+                    let record = vaonis_record(export, &file, folders);
+                    tally.frame(&record);
+                    reading.frames.push(record);
+                }
+                None => reading.other_files.push(file.path.display().to_string()),
+            }
+            continue;
+        }
         match detection::read_frame_header(&file.path, file.class) {
             Some(header) => {
                 let mut record = record_of(&header, &file, folders.clone(), location);
@@ -660,4 +711,54 @@ pub fn read_locations(
         found(&tally.found());
     }
     Ok(reading)
+}
+
+/// The Seestar and the DWARF write OBJECT in ASCII and put one space for
+/// each byte of a character that is not: « IC 443 — Nébuleuse » becomes
+/// « IC 443     N  buleuse ». Their folder keeps the true name (a `_sub`
+/// folder for the Seestar's poses, `DWARF_RAW_TELE_<name>_EXP_…` for the
+/// DWARF): when that name, spelled the same way, gives back the OBJECT, it
+/// is the object.
+pub(super) fn restored_object(object: String, path: &Path) -> String {
+    if !object.contains("  ") {
+        return object;
+    }
+    let Some(folder) = path
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+    else {
+        return object;
+    };
+    let folder = folder.strip_suffix("_sub").unwrap_or(folder);
+    let folder = ["DWARF_RAW_TELE_", "DWARF_RAW_WIDE_"]
+        .iter()
+        .find_map(|prefix| folder.strip_prefix(prefix))
+        .and_then(|rest| rest.find("_EXP_").map(|at| &rest[..at]))
+        .unwrap_or(folder);
+    if folder.is_ascii() {
+        return object;
+    }
+    // The name on the disk may be decomposed (« e » then its accent): a
+    // letter carrying a mark is dropped with it, like a character the
+    // Seestar could not write. Spaces are not compared.
+    let chars: Vec<char> = folder.chars().collect();
+    let spelled: String = chars
+        .iter()
+        .enumerate()
+        .filter(|(i, c)| {
+            c.is_ascii()
+                && *c != &' '
+                && !chars
+                    .get(i + 1)
+                    .is_some_and(|next| ('\u{300}'..='\u{36f}').contains(next))
+        })
+        .map(|(_, c)| *c)
+        .collect();
+    let written: String = object.chars().filter(|c| *c != ' ').collect();
+    if spelled == written {
+        folder.to_string()
+    } else {
+        object
+    }
 }

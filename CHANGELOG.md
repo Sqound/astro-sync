@@ -3,6 +3,24 @@
 All notable changes to Astro Sync are documented in this file. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 1.3.1 (2026-12-09)
+
+- A folder copied from a smart telescope is read as the telescope wrote it.
+  A Seestar `MyWorks` folder that holds only the stacked image of each target
+  (`Stacked_*.fit`, without the `_sub` folder of the frames) now gives its
+  nights and targets, with the number of frames and the total exposure the
+  stacked image records, and that image as the source of the target. Before,
+  it was set aside and no night was found.
+- The stacked image of a DWARF (`stacked-*.fits`) is recognised like the
+  Seestar's and filed with its target. Its exposure is read as the DWARF writes
+  it: the whole exposure of the stacked frames.
+- The export of a Vespera (the TIFF of `01-images-initial/` with its JSON file)
+  is read as the final image of its night and filed in `input/processed/`. With
+  the FITS frames of the same observation, both make one target.
+- The Seestar and the DWARF write the name of the target without accents or
+  dashes, one space for each of them. The name is now read back from the
+  folder, so a target named in another language keeps its name.
+
 ## 1.3.0 (2026-12-09)
 
 - The service is now called OmnAstro. New installations use
