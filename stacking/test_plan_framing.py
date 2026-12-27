@@ -9,6 +9,7 @@ The unit tests need numpy, scipy, astropy, tifffile and Pillow.  The end-to-end 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -556,6 +557,9 @@ class EndToEnd(unittest.TestCase):
         # A preview of the whole image sits beside the record, for the screen.
         preview = plan / "stacked" / record["preview"]
         self.assertTrue(preview.is_file())
+        self.assertEqual(record["previewFile"],
+                         {"file": preview.name, "bytes": preview.stat().st_size,
+                          "sha256": hashlib.sha256(preview.read_bytes()).hexdigest()})
         with Image.open(preview) as picture:
             self.assertLessEqual(max(picture.size), 480)
         # No frame asked: no twin, the whole image is the output.
@@ -621,6 +625,7 @@ class EndToEnd(unittest.TestCase):
         record = json.loads((plan / "stacked" / "M_45_plan.json").read_text())
         self.assertEqual(record["coverage"]["framings"], [])
         self.assertIsNone(record["preview"])
+        self.assertNotIn("previewFile", record)
         self.assertEqual(list((plan / "stacked").glob("*.preview.png")), [])
 
     def test_a_night_with_only_the_image_of_its_device_enters_the_plan(self) -> None:

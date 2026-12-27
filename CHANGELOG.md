@@ -3,6 +3,20 @@
 All notable changes to Astro Sync are documented in this file. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 1.4.1 (2026-12-27)
+
+- "Clean" in Settings no longer deletes an image you saved or changed in the
+  results folder, including a framed image or a preview you replaced.
+- An image made again under the same name is no longer announced as already
+  sent.
+- A box is ticked in advance only when your space answers that it still has
+  the image. Offline, or without an answer, nothing is ticked. An image whose
+  session is in the trash counts as not sent.
+- A master is ticked in advance only when the frames of its folder can still
+  be read. A folder with a missing or changed TIFF, or changed while you were
+  deciding, is kept.
+- Previews and framed images made by an earlier version are kept.
+
 ## 1.4.0 (2026-12-09)
 
 - "Send your nights" opens with two ways in: the automatic detection, or a

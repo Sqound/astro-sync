@@ -688,7 +688,7 @@ impl StackJob {
 
 /// A light the script reads: a FITS frame, or a camera RAW file (converted
 /// by Siril).
-fn is_fits(path: &Path) -> bool {
+pub(crate) fn is_fits(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
         matches!(e.to_ascii_lowercase().as_str(), "fit" | "fits" | "fts")
             || crate::raw_header::is_raw_extension(e)

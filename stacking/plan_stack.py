@@ -858,6 +858,9 @@ def execute(job: dict[str, object], args: argparse.Namespace, report: stack.Repo
         # The milestones of the progression take the one of the image of the plan.
         "display": display_of(args),
         "preview": preview,
+        # What "Clean" checks before it deletes the picture: a file the person puts under its name is not it.
+        **({"previewFile": {"file": preview, "bytes": (args.out / preview).stat().st_size,
+                            "sha256": stack.sha256(args.out / preview)}} if preview else {}),
         "tools": {"siril": stack.siril_version(args.siril) if args.siril else None, "starnet2": starnet is not None,
                   "graxpert": graxpert is not None},
         # What the "Polished render" did, when it was the render.

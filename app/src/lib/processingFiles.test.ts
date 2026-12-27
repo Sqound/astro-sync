@@ -35,6 +35,17 @@ const scan: ProcessingScan = {
   folderBytes: 1_200 * MB,
   userBytes: 220 * MB,
   pythonEnvBytes: 308 * MB,
+  confirmed: true,
+  mastersRebuildable: true,
+  measured: [
+    {
+      folder:
+        "/data/astro/AstroSync/2026-10-07 · Col · aaaaaa/M31/output/stacked",
+      sent: true,
+      images: ["0".repeat(64)],
+      posesReadable: true,
+    },
+  ],
   categories: [
     {
       kind: "masters",
@@ -193,6 +204,23 @@ test("the sheet's boxes, the ones ticked at the opening, the button's sum", () =
   assert.deepEqual(kindsOf(boxes, []), []);
 });
 
+test("without an answer of the space nothing is ticked at the opening, every box can still be", () => {
+  const boxes = cleanBoxes(fr, "fr", { ...scan, confirmed: false });
+  assert.deepEqual(
+    boxes.map((box) => box.id),
+    cleanBoxes(fr, "fr", scan).map((box) => box.id),
+  );
+  assert.deepEqual(defaultTicks(boxes), []);
+  assert.equal(tickedBytes(boxes, ["temp"]), 41 * MB);
+});
+
+test("the masters are ticked at the opening only while their poses can be read", () => {
+  const boxes = cleanBoxes(fr, "fr", { ...scan, mastersRebuildable: false });
+  assert.deepEqual(defaultTicks(boxes), ["sent", "temp"]);
+  // The person can still tick them.
+  assert.equal(tickedBytes(boxes, ["masters"]), 168 * MB);
+});
+
 test("a box with nothing in it is left out of the sheet", () => {
   const onlyTemp: ProcessingScan = {
     ...scan,
@@ -324,4 +352,18 @@ test("the section is wired in the settings: after the working folder, levels of 
   // The sizes are read when the tab opens and at « Recalculer », nowhere else.
   assert.equal(screen.match(/processingFilesScan\(\)/g)?.length, 1);
   assert.match(screen, /void compute\(\)/);
+  // The core learns what the boxes were made from: with an answer of the
+  // space, or without one, and each folder as it was measured.
+  assert.match(
+    screen,
+    /processingFilesClean\(\s*kindsOf\(boxes, ticked\),\s*scan,?\s*\)/,
+  );
+  const bridge = await readFile(
+    new URL("./bridge.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    bridge,
+    /"processing_files_clean", \{\s*kinds,\s*confirmed: scan\.confirmed,\s*measured: scan\.measured,/,
+  );
 });

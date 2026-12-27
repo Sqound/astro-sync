@@ -94,10 +94,11 @@ export function ProcessingFiles() {
   }
 
   async function clean() {
+    if (!scan) return;
     setWorking(true);
     setError(null);
     try {
-      const outcome = await processingFilesClean(kindsOf(boxes, ticked));
+      const outcome = await processingFilesClean(kindsOf(boxes, ticked), scan);
       setSheet(null);
       notify({
         tone: "success",

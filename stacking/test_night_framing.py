@@ -12,6 +12,7 @@ rectangle (the equivalence the frame relies on).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -209,6 +210,10 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(code, 0, events[-1])
         field = lights.parent / "stacked" / "M45_field.fit"
         self.assertEqual(fits.getdata(field).shape, SHAPE)
+        # « Nettoyer » deletes it only as it is here: its record says its size and its digest.
+        self.assertEqual(json.loads(field.with_suffix(".json").read_text(encoding="utf-8"))["field"],
+                         {"file": field.name, "bytes": field.stat().st_size,
+                          "sha256": hashlib.sha256(field.read_bytes()).hexdigest()})
         code, events, provenance = self.stack(lights, "--frame-size", "1")
         self.assertEqual(code, 0, events[-1])
         notes = [e["code"] for e in events if e["event"] == "note"]

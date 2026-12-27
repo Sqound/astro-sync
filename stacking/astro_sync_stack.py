@@ -1334,6 +1334,8 @@ def keep_field(args: argparse.Namespace, master: Path, fingerprint: str | None, 
         "format": FORMAT_VERSION,
         "fingerprint": fingerprint,
         "recipe": recipe,
+        # What "Clean" checks before it deletes the master: a file the person puts under its name is not it.
+        "field": {"file": field.name, "bytes": field.stat().st_size, "sha256": sha256(field)},
         "registration": {"frames": registration.frames, "unregistered": list(registration.unregistered),
                          "rotationDegrees": registration.rotation_degrees,
                          "rotationRange": list(registration.rotation_range) if registration.rotation_range else None},

@@ -756,18 +756,6 @@ impl UploadQueue {
             .collect())
     }
 
-    /// The rows finished for good in **every** space: what the working
-    /// folder -- one for every space -- knows as sent from this computer.
-    pub fn completed_everywhere(&self) -> Result<Vec<QueueEntry>, UploadQueueError> {
-        let mut statement = self
-            .connection
-            .prepare("SELECT * FROM upload_queue WHERE state = 'completed' ORDER BY id ASC")?;
-        let rows = statement
-            .query_map([], row_to_entry)?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
-    }
-
     /// Enqueues the results among the entries of `report` (a final image, a
     /// stacked image: [`result_kind_of`]) that are not already known by
     /// their `sha256`; every other file is left out and counted

@@ -34,7 +34,8 @@ export function processingSize(
   }
   if (bytes >= 500_000) {
     return t("common.megabytes", {
-      value: new Intl.NumberFormat(locale, { useGrouping: false,
+      value: new Intl.NumberFormat(locale, {
+        useGrouping: false,
         maximumFractionDigits: 0,
       }).format(Math.round(bytes / 1_000_000)),
     });
@@ -190,7 +191,9 @@ export interface CleanBox {
   /** The amber line: what the box does that nothing undoes. */
   warning: string | null;
   bytes: number;
-  /** Ticked when the sheet opens: the results not sent never are. */
+  /** Ticked when the sheet opens: the results not sent never are, nor the
+   * masters whose poses cannot be read, nor anything while the space did not
+   * answer. */
   checkedByDefault: boolean;
 }
 
@@ -233,7 +236,7 @@ export function cleanBoxes(
       note: t("settings.processing.sheet.masters.note"),
       warning: null,
       bytes: masters.bytes,
-      checkedByDefault: true,
+      checkedByDefault: scan.mastersRebuildable,
     });
   }
   if (sentBytes > 0) {
@@ -283,7 +286,9 @@ export function cleanBoxes(
       checkedByDefault: true,
     });
   }
-  return boxes;
+  return scan.confirmed
+    ? boxes
+    : boxes.map((box) => ({ ...box, checkedByDefault: false }));
 }
 
 /** The boxes ticked when the sheet opens. */

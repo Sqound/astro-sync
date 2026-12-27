@@ -2182,7 +2182,23 @@ export interface ProcessingScan {
   /** What the person copied, moved or linked in: never touched. */
   userBytes: number;
   pythonEnvBytes: number;
+  /** The space answered for the results sent from here; otherwise none counts
+   * as sent, and nothing is ticked by itself. */
+  confirmed: boolean;
+  /** The poses of every master are there and can be read; otherwise the
+   * masters are not ticked by themselves. */
+  mastersRebuildable: boolean;
   categories: ProcessingCategory[];
+  /** What was read of each folder, handed back as it is to the clean. */
+  measured: ProcessingMeasuredFolder[];
+}
+
+/** `processing_files::MeasuredFolder`. */
+export interface ProcessingMeasuredFolder {
+  folder: string;
+  sent: boolean;
+  images: string[];
+  posesReadable: boolean;
 }
 
 /** `processing_files::CleanKind`: the boxes of the confirmation. */
@@ -2202,12 +2218,18 @@ export function processingFilesScan(): Promise<ProcessingScan> {
 }
 
 /** « Supprimer » of the confirmation: only what `kinds` names, only what the
- * pipelines produced. Refused with `processing_files_busy` while a stacking
- * runs. */
+ * pipelines produced. `scan`: the one the boxes were made from; a folder that
+ * has changed since is kept.
+ * Refused with `processing_files_busy` while a stacking runs. */
 export function processingFilesClean(
   kinds: ProcessingCleanKind[],
+  scan: Pick<ProcessingScan, "confirmed" | "measured">,
 ): Promise<ProcessingCleanOutcome> {
-  return invoke<ProcessingCleanOutcome>("processing_files_clean", { kinds });
+  return invoke<ProcessingCleanOutcome>("processing_files_clean", {
+    kinds,
+    confirmed: scan.confirmed,
+    measured: scan.measured,
+  });
 }
 
 /** `tools::DownloadFailure` (tag `code`). */
